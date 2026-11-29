@@ -27,8 +27,8 @@ path, from the skill's base directory. Settings come from
    Write each repo in Boundary by its path, such as `~/src/app`: the
    scripts find the domain's pull requests from those paths. List the repos
    the domain owns first, then the adjacent ones after a line that starts
-   `Adjacent`, because the watcher reads new issues only from the repos
-   listed before that line.
+   `Adjacent`, because the watcher reads new issues and pull requests
+   only from the repos listed before that line.
 2. Open the backlog, `<backlog_dir>/<domain>-backlog.md`. It is working
    memory, not a doc: plans, specs and reports go wherever the user keeps
    docs. Create it when missing, in the shape under [Backlog](#backlog).

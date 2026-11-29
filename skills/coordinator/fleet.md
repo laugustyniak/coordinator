@@ -123,6 +123,16 @@ the tab and do not send again.
   which it has seen in its state file, so a restart does not repeat them.
   SKILL.md says what to do with one.
 
+  With `--domain`, `pr <owner>/<repo>#<n> opened by <login> · <title> · <url>`
+  is one of the other events too. It means someone else opened a pull request
+  in a repo your domain owns. Pull requests from the GitHub account `gh` is
+  signed in as are skipped. It follows the `issue` line's rules for what
+  counts as naming it, with a `/pull/<n>` link, and for when it prints. Tell
+  the user about the pull request in one line. If they want it followed, add
+  its number to your backlog's Open section and arm the watcher with
+  `--pr <owner>/<repo>#<n>` too: the backlog alone follows only the
+  signed-in account's pull requests.
+
   Handle every line, then arm it again with the same command. A line that
   starts `rule ·` is a standing rule with its command: follow it. One
   says `--resume` hides Later items; it prints at most once every 7 days.
