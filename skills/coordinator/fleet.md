@@ -46,10 +46,13 @@ the tab and do not send again.
    `<name>` with the brief as its first message, and opens the tab
    "<domain> [<task>]". The terminal is your child, so the app lists the
    delegate under you, and it keeps running when your session ends. When the
-   brief lacks any of the three report headings of brief.md, it first
-   appends brief.md's Report section to the brief file, without the entries
-   for headings the brief already has, after closing a code block the brief
-   leaves open. When Git
+   brief lacks any of the three report headings of brief.md, it first adds
+   to the brief file. A brief with its own "Report" heading gets only
+   brief.md's list of the missing headings and its lead sentence, at the end
+   of that section. Any other brief gets brief.md's Report section appended,
+   without the entries for headings the brief already has. A code block or HTML
+   comment the brief leaves open is closed before anything is added after it.
+   When Git
    does not ignore `.scratch/` in the worktree, it adds it to the repo's
    `info/exclude`. Pick the model for each task from its
    brief, with no default: the cheapest model that will do this task well.
