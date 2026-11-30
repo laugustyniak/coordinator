@@ -83,12 +83,29 @@ class TestWatcherEvents(unittest.TestCase):
             report.write_text(
                 "- status: done\n- what changed: x\n\n"
                 "## Questions for the user\n\n- Ship it?\n  - nested detail\n1. Rename it?\n\n"
-                "### Issues filed:\n\n- None\n- None filed so far.\n- Nothing.\n\n"
+                "### Issues filed:\n\n- None\n- N/A\n- Nothing.\n\n"
                 "## Findings\n\n- Clock skew\n```\n- not an entry\n```\n\n## Notes\n\n- not counted\n"
             )
             self.assertEqual(watch_agents.report_counts(str(report)), "2 questions, 0 issues, 1 finding")
             report.write_text("- status: done\n- each open question: none\n")
             self.assertIsNone(watch_agents.report_counts(str(report)))
+
+    def test_report_entries_under_sub_headings_and_past_nested_fences(self):
+        def findings(text):
+            with tempfile.TemporaryDirectory() as folder:
+                report = Path(folder) / "REPORT.md"
+                report.write_text(text)
+                return watch_agents.report_entries(str(report)).get("findings")
+
+        self.assertEqual(findings("## Findings\n### Tests\n- one\n#### More\n- two\n## Notes\n- no\n"), ["one", "two"])
+        self.assertEqual(findings("## Findings\n- None of the tests cover resume.\n- Nothing\n  stops it.\n- **None.**\n"),
+                         ["None of the tests cover resume.", "Nothing"])
+        for block in ("````\n```\n````", "```\n~~~\n```", "~~~\n```\n~~~", "```\n```python\n```",
+                      "- ```\n  x\n  ```", "- step:\n\n      ```\n      x\n      ```", "- step:\n  ```\n  unclosed",
+                      "```inline``` text", "    ```"):
+            with self.subTest(block=block):
+                self.assertEqual(findings(f"{block}\n## Findings\n- one\n"), ["one"])
+        self.assertIsNone(findings("````\n```\n## Findings\n- quoted\n````\n"))
 
     def test_snapshot_reads_findings_and_report_counts(self):
         with tempfile.TemporaryDirectory() as folder:

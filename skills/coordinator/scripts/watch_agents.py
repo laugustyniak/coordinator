@@ -17,6 +17,8 @@ REPORT_HEADINGS = (("questions for the user", "question", "questions"), ("issues
 MARKDOWN_HEADING = re.compile(r"^#{1,6}\s+(.*?)[\s#]*$")
 TOP_LEVEL_LIST_ENTRY = re.compile(r"^(?:[-*+]|\d+[.)])\s+(.*)")
 NO_ENTRY_WORDS = {"none", "nothing", "n/a"}
+LIST_MARKER = re.compile(r"^\s*(?:[-*+]|\d+[.)])\s+")
+CODE_FENCE = re.compile(r"^(`{3,}|~{3,})(.*)$")
 
 
 def ended_delegates():
@@ -56,31 +58,75 @@ def report_mtime(cwd, name, cwd_is_shared):
     return None, None
 
 
+def indent_of(line):
+    return len(line) - len(line.lstrip())
+
+
+def lines_outside_code(text):
+    """The lines that are not in a fenced code block, fences matched as CommonMark matches them: a block
+    closes at a fence of the same character, at least as long, with nothing after it, or where the list
+    entry that holds it ends."""
+    fence, list_indent = None, 0
+    for line in text.splitlines():
+        indent = indent_of(line)
+        if fence:
+            marker, holder_indent = fence
+            if not (line.strip() and indent < holder_indent):
+                closing = CODE_FENCE.match(line.strip())
+                if (closing and indent <= holder_indent + 3 and closing.group(1).startswith(marker)
+                        and not closing.group(2).strip()):
+                    fence = None
+                continue
+            fence = None
+        item = LIST_MARKER.match(line)
+        if item:
+            list_indent = len(item.group(0))
+        elif line.strip() and not indent:
+            list_indent = 0
+        content = line[item.end():] if item else line.lstrip()
+        holder_indent = list_indent if item or (list_indent and indent >= list_indent) else 0
+        opening = CODE_FENCE.match(content)
+        starts_block = bool(opening) and (bool(item) or indent <= holder_indent + 3)
+        if starts_block and not (opening.group(1)[0] == "`" and "`" in opening.group(2)):
+            fence = opening.group(1), holder_indent
+            if not item:
+                continue
+        yield line
+
+
 def report_entries(path):
-    """The first line of each list entry under each of the report's fixed headings that it has, by the
-    heading's title in lower case. None when the report cannot be read."""
+    """The first line of each list entry under each of the report's fixed headings that it has, and under
+    their sub-headings, by the heading's title in lower case. An entry that only says there are none, such
+    as "None.", is left out. None when the report cannot be read."""
     try:
         with open(path) as report:
             text = report.read()
     except (OSError, TypeError, UnicodeDecodeError):
         return None
     titles = {title for title, _, _ in REPORT_HEADINGS}
-    entries, current, in_fence = {}, None, False
-    for line in text.splitlines():
-        if line.lstrip().startswith(("```", "~~~")):
-            in_fence = not in_fence
-            continue
-        heading = None if in_fence else MARKDOWN_HEADING.match(line)
+    entries, current, current_level, marker_entry = {}, None, 0, None
+    for line in lines_outside_code(text):
+        if marker_entry and line.strip():
+            if indent_of(line):
+                entries[current].append(marker_entry)
+            marker_entry = None
+        heading = MARKDOWN_HEADING.match(line)
         if heading:
             title = heading.group(1).strip().rstrip(":").strip().lower()
-            current = title if title in titles else None
-            if current:
+            level = len(line) - len(line.lstrip("#"))
+            if title in titles:
+                current, current_level = title, level
                 entries.setdefault(current, [])
+            elif level <= current_level:
+                current = None
             continue
-        entry = current and not in_fence and TOP_LEVEL_LIST_ENTRY.match(line)
-        first_word = entry and (entry.group(1).split() or [""])[0].rstrip(".,:;!").lower()
-        if entry and first_word not in NO_ENTRY_WORDS:
-            entries[current].append(entry.group(1).strip())
+        entry = current and TOP_LEVEL_LIST_ENTRY.match(line)
+        if entry:
+            words = entry.group(1).strip()
+            if words.strip(" .,:;!*_").lower() in NO_ENTRY_WORDS:
+                marker_entry = words
+            else:
+                entries[current].append(words)
     return entries
 
 
