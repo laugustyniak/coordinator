@@ -144,7 +144,7 @@ so other sessions' staged work stays out.
 
 ## What `--resume` prints
 
-`<scripts>/fleet_status.py --resume` is how a coordinator loads its notes at
+`<scripts>/fleet_status.py --resume <domain>` is how a coordinator loads its notes at
 a start, after compaction and after a restart. For notes in two files it
 prints:
 

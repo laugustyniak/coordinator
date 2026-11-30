@@ -65,8 +65,9 @@ the tab and do not send again.
    `delegate_claude_args`, such as `["--autocompact", "300000"]` to compact
    earlier and keep each response cheaper, and the environment variables in
    the config's `delegate_env`.
-4. Write the handle the script prints in the task's item in Open. It holds the name, terminal address, tab label, worktree,
-   branch, session id and model.
+4. Write the handle the script prints in the task's item in Open. It holds
+   the name, terminal address, tab label, worktree, branch, session id and
+   model.
 5. Confirm it started: `hc get <name>` shows `working`. When it does not
    within a minute, read the terminal with `hc read <name>`. A dialog,
    including the folder trust prompt in a new worktree, is the user's: name

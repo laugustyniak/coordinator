@@ -45,7 +45,7 @@ leaves out.
    the domain owns first, then the adjacent ones after a line that starts
    `Adjacent`, because the watcher reads new issues and pull requests
    only from the repos listed before that line.
-2. Run `scripts/fleet_status.py --resume` and read all it prints: the notes
+2. Run `scripts/fleet_status.py --resume <domain>` and read all it prints: the notes
    file, the first line of each Later item, the fleet's status, and whether
    your watcher runs. Follow each `WARNING` and `OVER` line it prints
    first. Done when you have read every open item.
@@ -63,11 +63,14 @@ leaves out.
    uncommitted work, the user's open PRs, failing checks.
 6. Arm the fleet watcher as fleet.md's Watch section says.
 7. Report: what finished, what waits on the user as self-contained asks,
-   what is running, and what you take next.
+   what is running, and what you take next. The asks include each `Ask:`
+   sentence in Open and each ask marked "open before restart". The five-ask
+   cap counts them with any new asks: raise the five most consequential,
+   and keep the rest in Open until one is answered.
 
-After compaction, run `scripts/fleet_status.py --resume` and read all it
-prints, then run the fleet-sweep skill and arm the fleet watcher again. After
-a restart, take the steps in [restart.md](restart.md).
+After compaction, run `scripts/fleet_status.py --resume <domain>` and read
+all it prints, then run the fleet-sweep skill and arm the fleet watcher
+again. When asked to restart, take the steps in [restart.md](restart.md).
 
 ## Each item
 
@@ -239,7 +242,18 @@ The notes file holds what governs every turn: Boundary, References,
 Standing yes, and Open, the items in flight. The second file holds Later,
 the parked items, and Done, the finished ones. A product, design or
 architecture decision goes in the project's own record, and the item links
-it. notes.md says where each kind of text goes.
+it. Plans, specs and reports go wherever the user keeps documents, linked
+from References or from the item. notes.md says where each kind of text
+goes.
+
+The trim check and the watcher find three forms, so write them exactly:
+
+- The user's words as a quote after their date, as in `(03-14: "Drop it")`.
+  Each Standing yes entry is in the user's words, with its date.
+- Each open ask as a sentence that starts `Ask:`, followed by its options
+  and your recommendation.
+- A step due on a date as `due: YYYY-MM-DD` in its item. The watcher prints
+  a `due` line on that date.
 
 When an item's state changes, replace its text instead of adding a dated
 note under it. Update the notes in the turn a state changes: they are what

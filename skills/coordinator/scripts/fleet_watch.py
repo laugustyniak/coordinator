@@ -161,7 +161,7 @@ def main():
         return 2
     if args.domain:
         try:
-            notes_files.open_section(notes_files.domain_files(args.domain).notes)
+            notes_files.open_section_of(args.domain)
         except Exception as error:
             print(f"no notes {args.domain} · {error}", flush=True)
             return 2

@@ -302,7 +302,7 @@ def main() -> int:
     try:
         files = fleet.domain_files(args.domain)
         if not files.notes.is_file():
-            raise CheckError(f"no notes file at {files.notes}")
+            raise notes_files.no_notes_file(args.domain, files.notes.parent)
         notes = backlog.Notes(files)
         if args.cut_done:
             notes = cut_done(notes)

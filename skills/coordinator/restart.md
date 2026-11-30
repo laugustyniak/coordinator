@@ -25,9 +25,7 @@ these steps, then reply with the line the ask names, "ready for /clear" or
    background task or subagent. A watcher-check line that arrives after you
    reply ready needs no action.
 
-## After `/coordinator <domain>`
+## After the restart
 
-Run Start, raise each `Ask:` sentence in Open again, and each ask an earlier
-version marked "open before restart", and arm the fleet watcher. The
-five-ask cap counts them with any new asks: raise the five most
-consequential, and keep the rest in Open until one is answered.
+The new session runs Start, as SKILL.md says. Its report raises each open
+ask again.
