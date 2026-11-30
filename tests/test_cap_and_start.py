@@ -146,6 +146,16 @@ esac
         self.assertEqual(again.returncode, 0, again.stdout + again.stderr)
         self.assertEqual(brief.read_text(), written)
 
+    def test_report_headings_quoted_only_in_a_code_block_are_appended(self):
+        brief = self.sb.root / "BRIEF.md"
+        quoted = "# Brief\n\n````markdown\n## Questions for the user\n```\n- `## Issues filed`: x\n## Findings\n````\n"
+        brief.write_text(quoted)
+        res = self.sb.run_python(f"import delegate_start; print(delegate_start.add_report_section({str(brief)!r}, 't1'))")
+        self.assertEqual(res.stdout.strip(), "True", res.stderr)
+        appended = brief.read_text()[len(quoted):]
+        for heading in ("## Questions for the user", "## Issues filed", "## Findings"):
+            self.assertIn(f"- `{heading}`", appended)
+
     def test_removed_flags_rejected(self):
         cap_for_pr = self.sb.run_script(COORD_SCRIPTS / "delegate_cap.py", "--for-pr", "12")
         self.assertIn("unrecognized arguments", cap_for_pr.stderr)

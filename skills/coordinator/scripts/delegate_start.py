@@ -84,8 +84,9 @@ def add_report_section(brief: str, coordinator_address: str) -> bool:
     """Append brief.md's Report section to a brief that lacks one of its report headings. True when it did."""
     path = Path(brief)
     text = path.read_text(encoding="utf-8")
-    words = " ".join(text.split()).lower()
-    heading_lines = (watch_agents.MARKDOWN_HEADING.match(line) for line in text.splitlines())
+    outside_code = list(watch_agents.lines_outside_code(text))
+    words = " ".join(" ".join(outside_code).split()).lower()
+    heading_lines = (watch_agents.MARKDOWN_HEADING.match(line) for line in outside_code)
     headings = {match.group(1).rstrip(":").strip().lower() for match in heading_lines if match}
     present = [title for title, _, _ in watch_agents.REPORT_HEADINGS
                if title in headings or f"`## {title}`" in words]
