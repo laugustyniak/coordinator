@@ -3,8 +3,10 @@
 The brief is the file a delegate reads first, and the contract you verify
 its work against. Put it at `<worktree>/.scratch/BRIEF.md` for repo work,
 or at `<backlog_dir>/briefs/<agent>/BRIEF.md` when the domain has no repo.
-`delegate_start.py` makes Git ignore `.scratch/`. Start the delegate with
-one line: "Read `<path>` and do what it says."
+`delegate_start.py` makes Git ignore `.scratch/`, appends the Report
+section below to a brief that lacks any of its three report headings,
+without the entries for headings the brief already has, and
+starts the delegate with one line: "Read `<path>` and do what it says."
 
 Fill every heading. Quote the user where they decided something, so the
 delegate neither asks again nor widens it.

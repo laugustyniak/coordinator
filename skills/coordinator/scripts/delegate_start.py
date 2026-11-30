@@ -7,7 +7,12 @@ Start a delegate in its own Herdr app tab, listed under its coordinator.
 
 Run it from the coordinator's terminal, after the worktree and the brief
 exist. It runs the cap check, then starts Claude Code in a new herdr-core
-terminal whose first message is "Read <brief> and do what it says." With
+terminal whose first message is "Read <brief> and do what it says." When
+the brief lacks any of the report headings "## Questions for the user",
+"## Issues filed" and "## Findings", it first appends brief.md's Report
+section to the brief file, with your terminal's address in it and without
+the entries for headings the brief already has. It closes a code block the
+brief leaves open before appending. With
 --resume it starts that existing session again and sends nothing: use it
 for a delegate whose terminal is gone, with the session id from its backlog
 handle. A delegate ended with delegate_end.py comes back with
@@ -15,7 +20,10 @@ handle. A delegate ended with delegate_end.py comes back with
 so the app lists the delegate under it, and it keeps running when the
 coordinator's session ends. Its tab is named "<domain> [<task>]" and its
 terminal carries fleet.domain=<domain>, which is how delegate_cap.py,
-fleet_status.py and fleet_watch.py find it.
+fleet_status.py and fleet_watch.py find it. It also carries
+fleet.brief=<the brief's absolute path>, so fleet_watch.py and
+delegate_end.py read the REPORT.md beside the brief. --resume sets it again
+from the ended record, when there is one.
 
 <name> is the terminal's name: 1 to 32 of a-z, 0-9, - and _. Use it with
 `hc send`, `hc read`, `hc get` and the other scripts.
@@ -41,9 +49,75 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import config  # noqa: E402
 import fleet  # noqa: E402
 import live_without_status  # noqa: E402
+import watch_agents  # noqa: E402
 from fleet import CheckError  # noqa: E402
 
 CLAUDE_CODE_EFFORTS = ("low", "medium", "high", "xhigh", "max")
+BRIEF_TEMPLATE = Path(__file__).resolve().parent.parent / "brief.md"
+
+
+def report_section(coordinator_address: str) -> str:
+    """brief.md's Report section, from its heading to the end of the brief template's code block."""
+    lines = BRIEF_TEMPLATE.read_text(encoding="utf-8").splitlines()
+    if "## Report" not in lines:
+        raise CheckError(f"no \"## Report\" line in {BRIEF_TEMPLATE}")
+    section = []
+    for line in lines[lines.index("## Report"):]:
+        if line.startswith("```"):
+            break
+        section.append(line)
+    return "\n".join(section).strip().replace("<coordinator's address>", coordinator_address)
+
+
+def without_headings(section: str, present: list[str]) -> str:
+    """The Report section without its list entries for the report headings the brief already has."""
+    entry_starts = tuple(f"- `## {title}`" for title in present)
+    kept, dropping = [], False
+    for line in section.splitlines():
+        if not line.startswith("  "):
+            dropping = line.lower().startswith(entry_starts)
+        if not dropping:
+            kept.append(line)
+    return "\n".join(kept).replace("these three headings", "these headings")
+
+
+def add_report_section(brief: str, coordinator_address: str) -> bool:
+    """Append brief.md's Report section to a brief that lacks one of its report headings. True when it did."""
+    path = Path(brief)
+    text = path.read_text(encoding="utf-8")
+    outside_code, closing_fence = watch_agents.read_fences(text)
+    words = " ".join(" ".join(outside_code).split()).lower()
+    heading_lines = (watch_agents.MARKDOWN_HEADING.match(line) for line in outside_code)
+    headings = {match.group(1).rstrip(":").strip().lower() for match in heading_lines if match}
+    present = [title for title, _, _ in watch_agents.REPORT_HEADINGS
+               if title in headings or f"`## {title}`" in words]
+    if len(present) == len(watch_agents.REPORT_HEADINGS):
+        return False
+    section = report_section(coordinator_address)
+    if present:
+        section = without_headings(section, present)
+    separator = "\n" if text.endswith("\n") else "\n\n"
+    if closing_fence:
+        line_break = "" if text.endswith("\n") else "\n"
+        separator = f"{line_break}{closing_fence}\n\n"
+    with path.open("a", encoding="utf-8") as appended:
+        appended.write(f"{separator}{section}\n")
+    return True
+
+
+def keep_scratch_out_of_git(cwd: str) -> bool:
+    """Make Git ignore the .scratch folder that holds a delegate's brief and report. True when it changed.
+
+    The rule goes in the repo's info/exclude, which is not committed.
+    """
+    if fleet.git(cwd, "rev-parse", "--git-dir") is None or fleet.git(cwd, "check-ignore", "-q", ".scratch/BRIEF.md") is not None:
+        return False
+    common = fleet.git(cwd, "rev-parse", "--path-format=absolute", "--git-common-dir")
+    exclude = Path(common) / "info" / "exclude"
+    exclude.parent.mkdir(parents=True, exist_ok=True)
+    existing = exclude.read_text() if exclude.is_file() else ""
+    exclude.write_text(existing + ("" if existing.endswith("\n") or not existing else "\n") + ".scratch/\n")
+    return True
 
 
 def main() -> int:
@@ -73,7 +147,7 @@ def main() -> int:
             raise CheckError(f"no folder at {cwd}")
         if brief and not os.path.isfile(brief):
             raise CheckError(f"no brief at {brief}")
-        if fleet.keep_scratch_out_of_git(cwd):
+        if keep_scratch_out_of_git(cwd):
             print(f"Git did not ignore .scratch/ in {cwd}, so it was added to the repo's info/exclude")
         if fleet.find_agent(herd.agents, args.name):
             raise CheckError(f"a live agent is already named {args.name}")
@@ -91,6 +165,9 @@ def main() -> int:
         if cap.returncode != 0:
             return cap.returncode
 
+        if brief and add_report_section(brief, coordinator["address"]):
+            print(f"The brief lacked report headings, so brief.md's Report section was appended to {brief}")
+
         tab_label = f"{domain} [{args.task}]"
         first_message = None if args.resume else f"Read {brief} and do what it says."
         session = args.resume or str(uuid.uuid4())
@@ -105,6 +182,9 @@ def main() -> int:
                          else [*model_flags, *effort_flags, "--session-id", session, first_message])
         program = [fleet.CLAUDE, *fleet.DELEGATE_FLAGS, "--name", tab_label, *how_it_starts]
         labels = {"fleet.domain": domain, "fleet.task": args.task}
+        brief_label = brief or saved.get("brief")
+        if brief_label:
+            labels["fleet.brief"] = brief_label
         if chosen_model:
             labels["fleet.model"] = chosen_model
         if chosen_effort:

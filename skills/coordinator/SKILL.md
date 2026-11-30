@@ -188,7 +188,8 @@ under "Findings", and each finding a `settled` or `report` line counts in
 the delegate's inbox, record a finding in your own inbox when it is in the
 domain or blocks it. Otherwise leave a note for its owner, as **Boundary**
 says. `delegate_end.py` refuses to end a delegate whose inbox holds a
-finding until you pass `--relayed`.
+finding, or whose `REPORT.md` lists one under "Findings", until you pass
+`--relayed`.
 
 The watcher prints `issue <number> · <title> · <url>` for an open issue
 created in a repo your domain owns, unless your backlog or an open item
