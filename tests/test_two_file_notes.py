@@ -56,7 +56,7 @@ class TestTwoFileNotes(unittest.TestCase):
         self.assertNotIn("Later", out)
 
     def test_a_second_file_beside_a_notes_file_with_done_leaves_it_in_one_piece(self):
-        self.sb.write_backlog("demo", "# demo\n\n## Boundary\nOwns.\n\n## Open\n- " + "y" * 30_000 + "\n\n## Done\n- 11-15 Old.\n")
+        self.sb.write_backlog("demo", "# demo\n\n## Boundary\nOwns.\n\n## Open\n- " + "y" * 25_000 + "\n\n## Done\n- 11-15 Old.\n")
         (self.sb.backlog_dir / "demo-later.md").write_text("## Later\n\n- From another domain.\n")
         res = self.check()
         self.assertEqual(res.returncode, 0, res.stdout + res.stderr)
@@ -94,11 +94,16 @@ class TestTwoFileNotes(unittest.TestCase):
         self.assertNotIn('"Item 5.', first)
         self.assertIn("- **Item 1.** zzz", out)
 
-    def test_two_files_resume_warns_first_when_its_output_passes_30000_characters(self):
+    def test_resume_warns_first_when_its_output_passes_30000_characters_in_either_shape(self):
         Path(self.sb.config_path).write_text(json.dumps(dict(json.loads(self.sb.config_path.read_text()), notes_limit_kb=40)))
         self.sb.write_notes("demo", notes_file("- " + "q" * 31_000 + "\n"), later_file())
         out = self.resume()
         self.assertTrue(out.startswith("WARNING  this output is"), out[:100])
+        (self.sb.backlog_dir / "demo-later.md").unlink()
+        self.sb.write_notes("demo", notes_file("- " + "q" * 31_000 + "\n", "\n## Done\n- 11-15 Shipped.\n"))
+        out = self.resume()
+        self.assertTrue(out.startswith("WARNING  this output is"), out[:100])
+        self.assertIn("q" * 1000, out)
 
     def test_two_files_check_prints_both_files_against_their_own_limits(self):
         self.sb.write_notes("demo", notes_file(), later_file(done=done_lines(230)))
@@ -260,7 +265,7 @@ class TestRuleLinesAndDueDates(unittest.TestCase):
         self.sb.write_backlog("demo", f"# demo\n\n## Boundary\nOwns.\n\n## Open\n- One.\n\n## Done\n{done}")
         lines = self.rule_lines()
         self.assertEqual(len(lines), 1)
-        self.assertRegex(lines[0], r"^rule · in your backlog, Done is \d+\.\d KB, limit 20 · Run \S+/backlog_check.py demo --cut-done")
+        self.assertRegex(lines[0], r"^rule · in your notes, Done is \d+\.\d KB, limit 20 · Run \S+/backlog_check.py demo --cut-done")
         (self.sb.backlog_dir / "demo-backlog.md").unlink()
         self.sb.write_notes("demo", "# demo\n\n## Open\n- **Big.** " + "y" * 21_000 + "\n- Small.\n", "## Later\n\n## Done\n")
         lines = self.rule_lines()

@@ -98,12 +98,12 @@ def why_not_a_domain(domain: str, folder: Path = NOTES_DIR) -> CheckError:
         open_section(domain_files(domain, folder).notes)
     except CheckError as error:
         return error
-    return CheckError(f"no backlog for {domain} in {folder}")
+    return CheckError(f"no notes file for {domain} in {folder}")
 
 
 def open_section(backlog: Path) -> str:
     if not backlog.is_file():
-        raise CheckError(f"no backlog at {backlog}")
+        raise CheckError(f"no notes file at {backlog}")
     body: list[str] | None = None
     in_fence = False
     for line in backlog.read_text().splitlines():

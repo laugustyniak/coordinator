@@ -30,8 +30,8 @@ from the ended record, when there is one.
 <name> is the terminal's name: 1 to 32 of a-z, 0-9, - and _. Use it with
 `hc send`, `hc read`, `hc get` and the other scripts.
 
-It prints the delegate's backlog handle. Write that line under the task in
-your backlog's Open section.
+It prints the delegate's handle. Write that line in the task's item in
+your notes' Open section.
 
 Exit status: 0 started, 1 refused by the cap check, 2 the start could not run.
 """
@@ -245,7 +245,7 @@ def main() -> int:
     started = dt.datetime.now(dt.timezone.utc).strftime("%m-%d %H:%MZ")
     model_and_effort = " ".join(filter(None, [chosen_model, chosen_effort]))
     resume_tail = f"{model_and_effort + '; ' if model_and_effort else ''}resumed {started}"
-    print(f"started {args.name} as terminal {address}, tab \"{tab_label}\". Backlog handle:")
+    print(f"started {args.name} as terminal {address}, tab \"{tab_label}\". Handle:")
     print(f"  - {args.name} | {address} | \"{tab_label}\" | {cwd} | {branch or commit or 'no repo'} | {session} | "
           + (resume_tail if args.resume else f"{model_and_effort}; started {started}; brief {brief}"))
     if not terminal["running"]:

@@ -1,5 +1,5 @@
 {
-  "notes_dir": "~/.config/coordinator/backlogs",
+  "notes_dir": "~/notes/coordinator",
   "state_dir": "~/.local/state/coordinator",
   "keep_running": [],
   "delegate_claude_args": ["--autocompact", "300000"],
@@ -8,5 +8,6 @@
   "trim_by_delegate_over_kb": 150,
   "user_names": ["Sam"],
   "open_ask_patterns": ["waits on Sam\\b"],
-  "check_for_updates": false
+  "check_for_updates": false,
+  "fast_forward_main_checkouts": true
 }

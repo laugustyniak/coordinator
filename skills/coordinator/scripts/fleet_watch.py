@@ -163,13 +163,13 @@ def main():
         try:
             notes_files.open_section(notes_files.domain_files(args.domain).notes)
         except Exception as error:
-            print(f"no backlog {args.domain} · {error}", flush=True)
+            print(f"no notes {args.domain} · {error}", flush=True)
             return 2
         if not args.agent and not args.pr and written_before_domain(load(args.state) or {}, STATE_SOURCE):
             print(f"old state {args.state} · it was written before --domain, so it does not say what the last "
                   "watcher watched. Arm once with --domain and the --agent and --pr arguments the last watcher "
                   "used, then with --domain alone. Without that list, name the delegates and PRs in your "
-                  "backlog's Open section, and drop any that `no agent` reports.", flush=True)
+                  "notes' Open section, and drop any that `no agent` reports.", flush=True)
             return 2
     os.makedirs(os.path.dirname(args.state), exist_ok=True)
     lock = take_state_lock(args.state)
@@ -265,7 +265,7 @@ def main():
                                                         agents_seen, listed)
                     domain_agents -= given_terminals(args.agent, agents)
                 elif clock.awake_seconds_since(backlog_ok_at) >= BLIND_SECONDS:
-                    return end(f"blind backlog · the {args.domain} backlog could not be read for "
+                    return end(f"blind notes · the {args.domain} notes could not be read for "
                                f"{BLIND_SECONDS // 60} minutes · {backlog_failure}")
             now_agents = agent_snapshot(watched_names(), agents, agents_seen, clock, ended)
             events += agent_events(agents_seen, now_agents)
