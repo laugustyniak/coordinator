@@ -14,11 +14,12 @@ UNKNOWN_SECONDS = 300
 SETTLED = {"idle", "done", "blocked", "error"}
 REPORT_HEADINGS = (("questions for the user", "question", "questions"), ("issues filed", "issue", "issues"),
                    ("findings", "finding", "findings"))
-MARKDOWN_HEADING = re.compile(r"^#{1,6}\s+(.*?)[\s#]*$")
+MARKDOWN_HEADING = re.compile(r"^ {0,3}(#{1,6})\s+(.*?)[\s#]*$")
 TOP_LEVEL_LIST_ENTRY = re.compile(r"^(?:[-*+]|\d+[.)])\s+(.*)")
 NO_ENTRY_WORDS = {"none", "nothing", "n/a"}
 LIST_MARKER = re.compile(r"^\s*(?:[-*+]|\d+[.)])\s+")
 CODE_FENCE = re.compile(r"^(`{3,}|~{3,})(.*)$")
+COMMENT_END = "-->"
 
 
 def ended_delegates():
@@ -71,21 +72,27 @@ def indent_of(line):
 
 
 def read_fences(text):
-    """The lines that are not in a fenced code block, and the line that would close a block the text leaves
-    open, or None. Fences are matched as CommonMark matches them: a block closes at a fence of the same
-    character, at least as long, with nothing after it, or where the list entry that holds it ends."""
-    outside, fence, list_indent = [], None, 0
-    for line in text.splitlines():
+    """The lines that are not in a fenced code block or an HTML comment block, each with its index in
+    text.splitlines(), and the line that would close a block the text leaves open, or None. Blocks are matched
+    as CommonMark matches them: a code block closes at a fence of the same character, at least as long, with
+    nothing after it, a comment closes on the line that holds "-->", and either ends where the list entry that
+    holds it ends."""
+    outside, block, list_indent = [], None, 0
+    for number, line in enumerate(text.splitlines()):
         indent = indent_of(line)
-        if fence:
-            marker, holder_indent = fence
+        if block:
+            marker, holder_indent = block
             if not (line.strip() and indent < holder_indent):
-                closing = CODE_FENCE.match(line.strip())
-                if (closing and indent <= holder_indent + 3 and closing.group(1).startswith(marker)
-                        and not closing.group(2).strip()):
-                    fence = None
+                if marker == COMMENT_END:
+                    closes = COMMENT_END in line
+                else:
+                    closing = CODE_FENCE.match(line.strip())
+                    closes = bool(closing and indent <= holder_indent + 3 and closing.group(1).startswith(marker)
+                                  and not closing.group(2).strip())
+                if closes:
+                    block = None
                 continue
-            fence = None
+            block = None
         item = LIST_MARKER.match(line)
         if item:
             list_indent = len(item.group(0))
@@ -93,18 +100,41 @@ def read_fences(text):
             list_indent = 0
         content = line[item.end():] if item else line.lstrip()
         holder_indent = list_indent if item or (list_indent and indent >= list_indent) else 0
+        may_open = bool(item) or indent <= holder_indent + 3
+        if may_open and content.startswith("<!--"):
+            if COMMENT_END not in content:
+                block = COMMENT_END, holder_indent
+                continue
+            if not item and content.rstrip().endswith(COMMENT_END):
+                continue
         opening = CODE_FENCE.match(content)
-        starts_block = bool(opening) and (bool(item) or indent <= holder_indent + 3)
-        if starts_block and not (opening.group(1)[0] == "`" and "`" in opening.group(2)):
-            fence = opening.group(1), holder_indent
+        if opening and may_open and not (opening.group(1)[0] == "`" and "`" in opening.group(2)):
+            block = opening.group(1), holder_indent
             if not item:
                 continue
-        outside.append(line)
-    return outside, " " * fence[1] + fence[0] if fence else None
+        outside.append((number, line))
+    return outside, " " * block[1] + block[0] if block else None
 
 
 def lines_outside_code(text):
-    return read_fences(text)[0]
+    return [line for _, line in read_fences(text)[0]]
+
+
+def headings_in(numbered_lines):
+    """The level and lower-case title, without a closing colon, of each Markdown heading among the lines
+    read_fences returns, by line index. A heading inside a list entry is left out."""
+    headings, list_indent = {}, 0
+    for number, line in numbered_lines:
+        indent = indent_of(line)
+        item = LIST_MARKER.match(line)
+        if item:
+            list_indent = len(item.group(0))
+        elif line.strip() and not indent:
+            list_indent = 0
+        heading = MARKDOWN_HEADING.match(line)
+        if heading and not (list_indent and indent >= list_indent):
+            headings[number] = len(heading.group(1)), heading.group(2).strip().rstrip(":").strip().lower()
+    return headings
 
 
 def report_entries(path):
@@ -118,15 +148,15 @@ def report_entries(path):
         return None
     titles = {title for title, _, _ in REPORT_HEADINGS}
     entries, current, current_level, marker_entry = {}, None, 0, None
-    for line in lines_outside_code(text):
+    outside, _ = read_fences(text)
+    headings = headings_in(outside)
+    for number, line in outside:
         if marker_entry and line.strip():
             if indent_of(line):
                 entries[current].append(marker_entry)
             marker_entry = None
-        heading = MARKDOWN_HEADING.match(line)
-        if heading:
-            title = heading.group(1).strip().rstrip(":").strip().lower()
-            level = len(line) - len(line.lstrip("#"))
+        if number in headings:
+            level, title = headings[number]
             if title in titles:
                 current, current_level = title, level
                 entries.setdefault(current, [])

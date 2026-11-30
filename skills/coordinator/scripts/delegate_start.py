@@ -9,10 +9,12 @@ Run it from the coordinator's terminal, after the worktree and the brief
 exist. It runs the cap check, then starts Claude Code in a new herdr-core
 terminal whose first message is "Read <brief> and do what it says." When
 the brief lacks any of the report headings "## Questions for the user",
-"## Issues filed" and "## Findings", it first appends brief.md's Report
-section to the brief file, with your terminal's address in it and without
-the entries for headings the brief already has. It closes a code block the
-brief leaves open before appending. With
+"## Issues filed" and "## Findings", it first adds to the brief file. A brief
+with its own "Report" heading gets only brief.md's list of the missing
+headings and its lead sentence, at the end of that section. Any other brief
+gets brief.md's Report section appended, with your terminal's address in it and without
+the entries for headings the brief already has. A code block or HTML comment
+the brief leaves open is closed before anything is added after it. With
 --resume it starts that existing session again and sends nothing: use it
 for a delegate whose terminal is gone, with the session id from its backlog
 handle. A delegate ended with delegate_end.py comes back with
@@ -81,27 +83,61 @@ def without_headings(section: str, present: list[str]) -> str:
     return "\n".join(kept).replace("these three headings", "these headings")
 
 
+def heading_list(section: str) -> str:
+    """The part of brief.md's Report section that asks for the report headings: its lead sentence and list."""
+    lines = section.splitlines()
+    start = next((number for number, line in enumerate(lines) if line.startswith("Then add these")), None)
+    if start is None:
+        raise CheckError(f"no \"Then add these\" line in the Report section of {BRIEF_TEMPLATE}")
+    kept, in_list = [], False
+    for line in lines[start:]:
+        if in_list and not line.strip():
+            break
+        in_list = in_list or line.startswith("- ")
+        kept.append(line)
+    return "\n".join(kept).replace("Then add these", "In `REPORT.md` beside this brief, add these", 1)
+
+
 def add_report_section(brief: str, coordinator_address: str) -> bool:
-    """Append brief.md's Report section to a brief that lacks one of its report headings. True when it did."""
+    """Add the report headings a brief lacks. True when it did.
+
+    A brief with its own "Report" section gets only the list of missing headings and its lead sentence, at the
+    end of that section. Any other brief gets brief.md's Report section appended.
+    """
     path = Path(brief)
-    text = path.read_text(encoding="utf-8")
-    outside_code, closing_fence = watch_agents.read_fences(text)
-    words = " ".join(" ".join(outside_code).split()).lower()
-    heading_lines = (watch_agents.MARKDOWN_HEADING.match(line) for line in outside_code)
-    headings = {match.group(1).rstrip(":").strip().lower() for match in heading_lines if match}
+    with path.open(encoding="utf-8", newline="") as opened:
+        text = opened.read()
+    outside_code, closing_line = watch_agents.read_fences(text)
+    words = " ".join(" ".join(line for _, line in outside_code).split()).lower()
+    headings = watch_agents.headings_in(outside_code)
+    titles = {title for _, title in headings.values()}
     present = [title for title, _, _ in watch_agents.REPORT_HEADINGS
-               if title in headings or f"`## {title}`" in words]
+               if title in titles or f"`## {title}`" in words]
     if len(present) == len(watch_agents.REPORT_HEADINGS):
         return False
     section = report_section(coordinator_address)
+    own = next(((number, level) for number, (level, title) in headings.items() if title == "report"), None)
+    if own:
+        section = heading_list(section)
     if present:
         section = without_headings(section, present)
-    separator = "\n" if text.endswith("\n") else "\n\n"
-    if closing_fence:
-        line_break = "" if text.endswith("\n") else "\n"
-        separator = f"{line_break}{closing_fence}\n\n"
-    with path.open("a", encoding="utf-8") as appended:
-        appended.write(f"{separator}{section}\n")
+    after_own = None
+    if own:
+        after_own = next((number for number, (level, _) in headings.items() if number > own[0] and level <= own[1]),
+                         None)
+    lines = text.splitlines(keepends=True)
+    head, tail = "".join(lines[:after_own]), "" if after_own is None else "".join(lines[after_own:])
+    line_break = "\r\n" if "\r\n" in text else "\n"
+    addition = "" if head.endswith(("\n", "\r")) else line_break
+    if closing_line and not tail:
+        addition += closing_line + line_break
+    if (head + addition).splitlines()[-1:] != [""]:
+        addition += line_break
+    addition += section.replace("\n", line_break) + line_break
+    if tail:
+        addition += line_break
+    with path.open("w", encoding="utf-8", newline="") as written:
+        written.write(head + addition + tail)
     return True
 
 
@@ -166,7 +202,7 @@ def main() -> int:
             return cap.returncode
 
         if brief and add_report_section(brief, coordinator["address"]):
-            print(f"The brief lacked report headings, so brief.md's Report section was appended to {brief}")
+            print(f"The brief lacked report headings, so they were added from brief.md's Report section to {brief}")
 
         tab_label = f"{domain} [{args.task}]"
         first_message = None if args.resume else f"Read {brief} and do what it says."
