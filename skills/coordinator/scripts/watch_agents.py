@@ -44,13 +44,21 @@ def transcript_marks(agent):
         return None, None
 
 
-def report_mtime(cwd, name, cwd_is_shared):
-    """A repo delegate reports in its worktree's .scratch; a delegate with no repo reports beside its brief.
+def report_beside(brief):
+    return os.path.join(os.path.dirname(brief), "REPORT.md")
 
-    A .scratch/REPORT.md in a cwd that another watched delegate shares
-    cannot be told apart, so it is not read.
+
+def report_mtime(cwd, name, cwd_is_shared, brief=None):
+    """A delegate reports beside its brief, which its terminal's fleet.brief label names.
+
+    Without that label, or with no report there, a repo delegate's report is
+    looked for in its worktree's .scratch, and a delegate with no repo's in
+    its folder under the briefs folder. A .scratch/REPORT.md in a cwd that
+    another watched delegate shares cannot be told apart, so it is not read.
     """
-    candidates = [os.path.join(cwd, ".scratch", "REPORT.md")] if cwd and not cwd_is_shared else []
+    candidates = [report_beside(brief)] if brief else []
+    if cwd and not cwd_is_shared:
+        candidates.append(os.path.join(cwd, ".scratch", "REPORT.md"))
     candidates.append(os.path.join(fleet.BRIEFS_DIR, name, "REPORT.md"))
     for path in candidates:
         if os.path.exists(path):
@@ -177,7 +185,8 @@ def agent_snapshot(names, agents, seen, clock, ended=(), saved_inbox=None):
         else:
             responded, compacted = was.get("responded"), was.get("compacted")
         cwd = a["cwd"]
-        path, mtime = report_mtime(cwd, name, watched_cwds.count(cwd) > 1)
+        brief = a.get("brief")
+        path, mtime = report_mtime(cwd, name, watched_cwds.count(cwd) > 1, brief)
         if status is not None and status not in SETTLED and not still_running:
             mtime = was.get("report_mtime", mtime)
         report_written_with_tasks_running = bool(still_running) and mtime != was.get("report_mtime")
@@ -198,6 +207,7 @@ def agent_snapshot(names, agents, seen, clock, ended=(), saved_inbox=None):
             "asks": a["inbox_asks"],
             "inbox": f"{a['inbox_asks']} · {a['inbox_status']}",
             "report": path,
+            "report_beside_brief": bool(brief) and path == report_beside(brief),
             "report_mtime": mtime,
             "report_counts": counts,
             "findings": findings,
@@ -238,7 +248,8 @@ def agent_events(old, new):
             yield f"unknown {name}"
         if now["asks"] > was.get("asks", 0):
             yield f"ask {name} {now['inbox']}"
-        report_moved = bool(was.get("report")) and now["report"] != was.get("report")
+        report_moved = (bool(was.get("report")) and now["report"] != was.get("report")
+                        and not now.get("report_beside_brief"))
         if now["report_mtime"] and now["report_mtime"] != was.get("report_mtime") and not report_moved:
             counts = f" · {now['report_counts']}" if now.get("report_counts") else ""
             running = f" · {now['still_running']}" if now.get("still_running") else ""

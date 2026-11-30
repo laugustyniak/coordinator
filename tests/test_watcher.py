@@ -107,6 +107,20 @@ class TestWatcherEvents(unittest.TestCase):
                 self.assertEqual(findings(f"{block}\n## Findings\n- one\n"), ["one"])
         self.assertIsNone(findings("````\n```\n## Findings\n- quoted\n````\n"))
 
+    def test_a_report_beside_the_labelled_brief_is_reported_even_in_a_shared_folder(self):
+        with tempfile.TemporaryDirectory() as folder:
+            (Path(folder) / "d1").mkdir()
+            report = Path(folder) / "d1" / "REPORT.md"
+            agent = {"address": "t2", "name": "d1", "status": "done", "turn": 3, "cwd": folder, "session": "s-d1",
+                     "inbox_asks": 0, "inbox_status": "", "brief": str(report.with_name("BRIEF.md"))}
+            agents = [agent, dict(agent, address="t3", name="d2", brief=None)]
+            clock = fleet_watch.MacClock(None)
+            before = watch_agents.agent_snapshot(["d1", "d2"], agents, {}, clock, saved_inbox=lambda: {})
+            before["d1"]["report"] = "/an/earlier/REPORT.md"
+            report.write_text("## Findings\n- one\n")
+            after = watch_agents.agent_snapshot(["d1", "d2"], agents, before, clock, saved_inbox=lambda: {})
+        self.assertEqual(list(watch_agents.agent_events(before, after)), [f"report d1 {report} · 1 finding"])
+
     def test_snapshot_reads_findings_and_report_counts(self):
         with tempfile.TemporaryDirectory() as folder:
             (Path(folder) / ".scratch").mkdir()

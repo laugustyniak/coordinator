@@ -11,6 +11,10 @@ The scripts find a coordinator by two labels on its terminal, set once at
 Start: `hc label "$HC_TERMINAL_ID" fleet.role=coordinator fleet.domain=<domain>`.
 They find its delegates by the `fleet.domain` label that `delegate_start.py`
 sets, or by a session id in the backlog's Open or Later section.
+`delegate_start.py` also sets `fleet.task`, `fleet.model` and
+`fleet.effort` when it has them, and `fleet.brief`, the brief's absolute
+path. The watcher and `delegate_end.py` read the `REPORT.md` beside that
+brief first.
 
 `<scripts>` below is this skill's `scripts/` folder.
 
@@ -210,7 +214,10 @@ about quiet delegates. Ending stops the session and removes its terminal and
 tab. The worktree, branch, backlog line, transcript and inbox items stay,
 and `fleet_status.py` lists the delegate as ended. The command refuses a
 delegate whose inbox holds questions, tasks or open findings, or whose
-`REPORT.md` lists entries under "Findings", and lists each: relay each to
+`REPORT.md` lists entries under "Findings", and lists each. It also
+refuses a `REPORT.md` that cannot be read, and a delegate without
+`fleet.brief` that shares its folder when no report of its own is found.
+Relay each to
 the user, leave a note for the owner of a finding outside your domain, or
 close the ones the backlog already settles, then pass `--relayed`. Write "ended <date>" on
 its backlog line. A domain in the config's `keep_running` list never has its

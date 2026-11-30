@@ -19,7 +19,10 @@ handle. A delegate ended with delegate_end.py comes back with
 so the app lists the delegate under it, and it keeps running when the
 coordinator's session ends. Its tab is named "<domain> [<task>]" and its
 terminal carries fleet.domain=<domain>, which is how delegate_cap.py,
-fleet_status.py and fleet_watch.py find it.
+fleet_status.py and fleet_watch.py find it. It also carries
+fleet.brief=<the brief's absolute path>, so fleet_watch.py and
+delegate_end.py read the REPORT.md beside the brief. --resume sets it again
+from the ended record, when there is one.
 
 <name> is the terminal's name: 1 to 32 of a-z, 0-9, - and _. Use it with
 `hc send`, `hc read`, `hc get` and the other scripts.
@@ -97,6 +100,21 @@ def add_report_section(brief: str, coordinator_address: str) -> bool:
     return True
 
 
+def keep_scratch_out_of_git(cwd: str) -> bool:
+    """Make Git ignore the .scratch folder that holds a delegate's brief and report. True when it changed.
+
+    The rule goes in the repo's info/exclude, which is not committed.
+    """
+    if fleet.git(cwd, "rev-parse", "--git-dir") is None or fleet.git(cwd, "check-ignore", "-q", ".scratch/BRIEF.md") is not None:
+        return False
+    common = fleet.git(cwd, "rev-parse", "--path-format=absolute", "--git-common-dir")
+    exclude = Path(common) / "info" / "exclude"
+    exclude.parent.mkdir(parents=True, exist_ok=True)
+    existing = exclude.read_text() if exclude.is_file() else ""
+    exclude.write_text(existing + ("" if existing.endswith("\n") or not existing else "\n") + ".scratch/\n")
+    return True
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("name", help="the delegate's terminal name")
@@ -124,7 +142,7 @@ def main() -> int:
             raise CheckError(f"no folder at {cwd}")
         if brief and not os.path.isfile(brief):
             raise CheckError(f"no brief at {brief}")
-        if fleet.keep_scratch_out_of_git(cwd):
+        if keep_scratch_out_of_git(cwd):
             print(f"Git did not ignore .scratch/ in {cwd}, so it was added to the repo's info/exclude")
         if fleet.find_agent(herd.agents, args.name):
             raise CheckError(f"a live agent is already named {args.name}")
@@ -159,6 +177,9 @@ def main() -> int:
                          else [*model_flags, *effort_flags, "--session-id", session, first_message])
         program = [fleet.CLAUDE, *fleet.DELEGATE_FLAGS, "--name", tab_label, *how_it_starts]
         labels = {"fleet.domain": domain, "fleet.task": args.task}
+        brief_label = brief or saved.get("brief")
+        if brief_label:
+            labels["fleet.brief"] = brief_label
         if chosen_model:
             labels["fleet.model"] = chosen_model
         if chosen_effort:

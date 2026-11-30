@@ -78,6 +78,48 @@ esac
         nothing_to_relay = run_end()
         self.assertEqual(nothing_to_relay.returncode, 0, nothing_to_relay.stdout + nothing_to_relay.stderr)
 
+    def test_delegates_sharing_a_folder_are_read_by_their_brief_label(self):
+        work = self.sb.root / "wt"
+        briefs = work / ".scratch" / "d1"
+        briefs.mkdir(parents=True)
+        (work / ".scratch" / "REPORT.md").write_text("## Findings\n\n- Another delegate's.\n")
+        coord = make_terminal("t1", None, "demo", "done", role="coordinator")
+        delegate = make_terminal("t2", "d1", "demo", "done")
+        other = make_terminal("t3", "d2", "demo", "done")
+        delegate["cwd"] = other["cwd"] = str(work)
+        delegate["labels"]["fleet.session"] = "sess-d1"
+
+        def run_end(*flags: str):
+            self.sb.write_stub("hc", f"""
+case "$1 $2" in
+  "ls "*) echo '{{"terminals":[{{"address":"t1","agent":"claude-code","status":{{"state":"done"}}}},{{"address":"t2","agent":"claude-code","status":{{"state":"done"}}}},{{"address":"t3","agent":"claude-code","status":{{"state":"done"}}}}]}}' ;;
+  "get t1") echo '{json.dumps(coord)}' ;;
+  "get t2") echo '{json.dumps(delegate)}' ;;
+  "get t3") echo '{json.dumps(other)}' ;;
+  "read --lines") echo shown ;;
+  "kill t2"|"rm t2") ;;
+  *) echo "unexpected hc $*" >&2; exit 9 ;;
+esac
+""")
+            return self.sb.run_script(COORD_SCRIPTS / "delegate_end.py", "d1", "--now", *flags,
+                                      env_extra={"HC_TERMINAL_ID": "t1", "HOME": str(self.sb.root)})
+
+        unlabelled = run_end()
+        self.assertEqual(unlabelled.returncode, 1, unlabelled.stdout + unlabelled.stderr)
+        self.assertIn("cannot tell which REPORT.md is d1's", unlabelled.stdout)
+        self.assertNotIn("Another delegate's", unlabelled.stdout)
+        delegate["labels"]["fleet.brief"] = str(briefs / "BRIEF.md")
+        (briefs / "REPORT.md").write_text("## Findings\n\n- Its own.\n")
+        labelled = run_end()
+        self.assertEqual(labelled.returncode, 1, labelled.stdout + labelled.stderr)
+        self.assertIn("finding: Its own.", labelled.stdout)
+        self.assertNotIn("Another delegate's", labelled.stdout)
+        (briefs / "REPORT.md").unlink()
+        nothing_written = run_end()
+        self.assertEqual(nothing_written.returncode, 0, nothing_written.stdout + nothing_written.stderr)
+        record = json.loads((self.sb.state_dir / "ended" / "sess-d1.json").read_text())
+        self.assertEqual(record["brief"], str(briefs / "BRIEF.md"))
+
 
 if __name__ == "__main__":
     unittest.main()

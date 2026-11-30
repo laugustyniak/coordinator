@@ -25,10 +25,14 @@ that is not yours. It also refuses:
   findings in its report   list entries under "## Findings" in its REPORT.md,
                            the file the fleet watcher reads, or a REPORT.md
                            that cannot be read
-                           The refusal lists both. Relay each to the user in
-                           your own inbox, leave a note for the owner of one
-                           outside your domain, or close the ones already
-                           settled, then pass --relayed
+  no way to tell which     it shares its folder with another delegate, has no
+  report is its own        fleet.brief label and has no report under the
+                           briefs folder
+                           The refusal lists all of these. Relay each question,
+                           task and finding to the user in your own inbox,
+                           leave a note for the owner of one outside your
+                           domain, or close the ones already settled, then
+                           pass --relayed
 
 Resuming starts the same session in a new terminal and tab with the same
 name and tab label, in the delegate's folder, with the delegate flags. It
@@ -68,19 +72,32 @@ def quiet_since(agent: dict, now: dt.datetime) -> dt.datetime | None:
     return fleet.last_response(fleet.session_of(agent), now)
 
 
-def report_findings(herd: fleet.Fleet, domain: str, agent: dict) -> tuple[str | None, list[str] | None]:
-    """The delegate's REPORT.md, found as the fleet watcher finds it, and the entries under its Findings heading,
-    which are None when the file is there and cannot be read."""
-    cwds = [member["agent"]["cwd"] for member in herd.members_of(domain)]
-    path, _ = watch_agents.report_mtime(agent["cwd"], watch_domain.watch_name(agent), cwds.count(agent["cwd"]) > 1)
-    if path is None:
-        return None, []
-    entries = watch_agents.report_entries(path)
-    return path, None if entries is None else entries.get("findings", [])
-
-
 def counted(count: int, noun: str) -> str:
     return f"{count} {noun}{'' if count == 1 else 's'}"
+
+
+def report_holds(herd: fleet.Fleet, domain: str, agent: dict, name: str) -> tuple[str, list[str]]:
+    """What the delegate's REPORT.md, found as the fleet watcher finds it, holds back from ending it: a few
+    words for --list-idle and the refusal's lines. Both are empty when there is nothing to relay."""
+    cwds = [member["agent"]["cwd"] for member in herd.members_of(domain)]
+    cwd, brief = agent["cwd"], agent.get("brief")
+    cwd_is_shared = cwds.count(cwd) > 1
+    path, _ = watch_agents.report_mtime(cwd, watch_domain.watch_name(agent), cwd_is_shared, brief)
+    if path is None:
+        if brief or not cwd_is_shared:
+            return "", []
+        return "its report cannot be identified", [
+            f"cannot tell which REPORT.md is {name}'s: it shares {cwd} with another delegate, its terminal has "
+            "no fleet.brief label, and it has none under the briefs folder. Read the reports there"]
+    entries = watch_agents.report_entries(path)
+    if entries is None:
+        return "its report cannot be read", [f"{name}'s report cannot be read, so its findings are unknown: {path}"]
+    findings = entries.get("findings", [])
+    if not findings:
+        return "", []
+    summary = f"its report lists {counted(len(findings), 'finding')}"
+    return summary, [f"{name}'s report lists {counted(len(findings), 'finding')}, in {path}:",
+                     *(f"  finding: {finding}" for finding in findings)]
 
 
 def list_idle(herd: fleet.Fleet, domain: str, now: dt.datetime) -> int:
@@ -96,11 +113,11 @@ def list_idle(herd: fleet.Fleet, domain: str, now: dt.datetime) -> int:
         if since is None or now - since < fleet.IDLE_BEFORE_ENDING:
             continue
         items = len(inbox_state.inbox_items(agent))
-        findings = report_findings(herd, domain, agent)[1]
-        held = ([f"its inbox holds {counted(items, 'item')}"] if items else []) \
-            + (["its report cannot be read"] if findings is None else
-               [f"its report lists {counted(len(findings), 'finding')}"] if findings else [])
-        rows.append((since, agent.get("name") or agent["address"], member["task"], " and ".join(held)))
+        name = agent.get("name") or agent["address"]
+        report_summary = report_holds(herd, domain, agent, name)[0]
+        held = [f"its inbox holds {counted(items, 'item')}"] if items else []
+        held += [report_summary] if report_summary else []
+        rows.append((since, name, member["task"], " and ".join(held)))
     if not rows:
         print("No delegate of yours has been quiet for a day.")
         return 0
@@ -119,12 +136,7 @@ def refuse_unrelayed(herd: fleet.Fleet, domain: str, agent: dict, name: str) -> 
     items = inbox_state.inbox_items(agent)
     if items:
         held += [f"{name}'s inbox holds {counted(len(items), 'item')}:", *(f"  {item}" for item in items)]
-    path, findings = report_findings(herd, domain, agent)
-    if findings is None:
-        held.append(f"{name}'s report cannot be read, so its findings are unknown: {path}")
-    elif findings:
-        held += [f"{name}'s report lists {counted(len(findings), 'finding')}, in {path}:",
-                 *(f"  finding: {finding}" for finding in findings)]
+    held += report_holds(herd, domain, agent, name)[1]
     if held:
         listed = "\n".join(held)
         raise Refused(f"{listed}\nRelay each question, task and finding to the user in your own inbox, leave a note "
@@ -165,7 +177,7 @@ def end(herd: fleet.Fleet, domain: str, target: str, now: dt.datetime, relayed: 
     tab_label = agent["tab_label"] or f"{domain} [{task}]"
     record = dict(
         name=name, task=task, domain=domain, tab_label=tab_label, session=fleet.session_of(agent),
-        program=agent["program"], model=terminal_labels.get("fleet.model"),
+        program=agent["program"], brief=agent.get("brief"), model=terminal_labels.get("fleet.model"),
         effort=terminal_labels.get("fleet.effort"),
         cwd=agent["cwd"], repo=slug, branch=branch, ended_at=now.isoformat(),
         quiet_since=since.isoformat() if since else None, terminal_text=terminal_text,
@@ -231,6 +243,8 @@ def resume(herd: fleet.Fleet, domain: str, name: str) -> int:
         labels["fleet.model"] = saved_model
     if saved_effort:
         labels["fleet.effort"] = saved_effort
+    if record.get("brief"):
+        labels["fleet.brief"] = record["brief"]
     terminal = fleet.launch(
         name=name, cwd=record["cwd"], tab_label=tab_label, space=coordinator["space"],
         labels=labels,

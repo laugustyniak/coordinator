@@ -126,6 +126,7 @@ esac
         )
         self.assertEqual(res.returncode, 0, res.stdout + res.stderr)
         self.assertIn("env NODE_OPTIONS=--max-old-space-size=4096 claude", run_log.read_text())
+        self.assertIn(f"--label fleet.brief={brief.resolve()}", run_log.read_text())
         written = brief.read_text()
         self.assertTrue(written.startswith("# Brief\n"), written)
         self.assertIn("### Findings from review\n\n## Report\n", written)
@@ -299,6 +300,7 @@ esac
             "model": "sonnet",
             "effort": "low",
             "cwd": str(work),
+            "brief": "/b/BRIEF.md",
             "ended_at": "2026-11-23T00:00:00+00:00",
             "quiet_since": "2026-11-22T00:00:00+00:00",
         }))
@@ -309,6 +311,7 @@ esac
         self.assertEqual(res_turned.returncode, 0, res_turned.stdout + res_turned.stderr)
         launched_turned = run_log.read_text()
         self.assertIn("--resume sess-turned --effort low --autocompact 300000", launched_turned)
+        self.assertIn("fleet.brief=/b/BRIEF.md", launched_turned)
         self.assertNotIn("--model sonnet", launched_turned)
 
     def test_delegate_start_resume_accepts_effort_and_zero_turn_model(self):
@@ -359,7 +362,7 @@ esac
         ended_dir.mkdir(parents=True, exist_ok=True)
         (ended_dir / "sess-ok.json").write_text(json.dumps({
             "name": "d1", "task": "recover", "domain": "demo", "session": "sess-ok",
-            "program": "claude", "model": "sonnet", "effort": "xhigh", "cwd": str(work),
+            "program": "claude", "model": "sonnet", "effort": "xhigh", "cwd": str(work), "brief": "/b/BRIEF.md",
             "ended_at": "2026-11-23T00:00:00+00:00",
         }))
         r2 = self.sb.run_script(
@@ -371,6 +374,7 @@ esac
         self.assertIn("--resume sess-ok --effort xhigh", run_log.read_text())
         self.assertIn("fleet.model=sonnet", run_log.read_text())
         self.assertIn("fleet.effort=xhigh", run_log.read_text())
+        self.assertIn("fleet.brief=/b/BRIEF.md", run_log.read_text())
         self.assertNotIn("--model sonnet", run_log.read_text())
         self.assertIn("sonnet xhigh; resumed", r2.stdout)
         self.assertFalse((ended_dir / "sess-ok.json").exists())
