@@ -11,7 +11,7 @@ or else the domain of the coordinator in this terminal.
 Watches delegates and pull requests, prints one line per event, and exits.
 With --domain it finds them on each poll: the domain's live delegates, as
 fleet.py finds them, and the open pull requests from the signed-in GitHub
-account that the domain's backlog names, as fleet_status.py finds them. A
+account that the domain's notes name, as fleet_status.py finds them. A
 delegate or PR that joins while it runs is watched from then on, with no
 line for joining. One that leaves the domain while it still runs, or a PR
 that stays open after the backlog stops naming it, is dropped with no line.
@@ -56,7 +56,7 @@ Other events:
   pr <repo>#<n> checks success   checks finished and passed
   pr <repo>#<n> review <state>   review decision changed
   pr <repo>#<n> comments <n>     new reviews or comments from other accounts
-  due <date> · <text>            with --domain: a list entry in the backlog's
+  due <date> · <text>            with --domain: a list entry in the notes'
                                  Open or Later section carries due: <date>,
                                  and that date has come. An entry starts with -, *, +
                                  or a number and . or ). One checked off with
@@ -78,7 +78,7 @@ Other events:
 
 Lines that end the watch without an event:
 
-  blind hc|backlog|<repo> · <reason>
+  blind hc|notes|<repo> · <reason>
                                  that source failed for 15 minutes with the Mac
                                  awake, or 60 for a GitHub network error: arm again
   owner gone                     the owner's terminal ran no agent in two polls
@@ -88,7 +88,7 @@ Lines that end the watch without an event:
 Lines that end the watch with exit status 2:
 
   no agent <name>                no live agent has that name: fix or drop the --agent argument
-  no backlog <domain> · <why>    --domain names no readable backlog with an Open section
+  no notes <domain> · <why>      --domain names no readable notes file with an Open section
   old state <file> · <what to do>
                                  --domain alone on a state file from a watcher
                                  older than --domain: arm once with --domain

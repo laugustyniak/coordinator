@@ -8,7 +8,7 @@ End a delegate that has gone quiet, and resume it when something arrives.
 
 Run it from the coordinator's terminal. Ending stops the delegate's Claude
 Code process and removes its herdr-core terminal, which closes its tab. Its
-worktree, branch, backlog line and transcript stay, and so do the questions,
+worktree, branch, item in the notes and transcript stay, and so do the questions,
 tasks and findings in its inbox. fleet_status.py keeps listing it, as ended. The record in
 <state_dir>/ended/, named by its session id, holds what resuming
 needs, with the text its terminal showed.
@@ -125,7 +125,7 @@ def list_idle(herd: fleet.Fleet, domain: str, now: dt.datetime) -> int:
     for since, name, task, held in sorted(rows):
         relay = f"   {held}: relay first, then add --relayed" if held else ""
         print(f"  {THIS_SCRIPT} {name}   # [{task}] quiet {age(since, now)}{relay}")
-    print("Each keeps its worktree, branch and backlog line. Resume one with --resume <agent> "
+    print("Each keeps its worktree, branch and item in the notes. Resume one with --resume <agent> "
           "when a review, an answer or a check result arrives for it.")
     return 0
 
@@ -196,7 +196,7 @@ def end(herd: fleet.Fleet, domain: str, target: str, now: dt.datetime, relayed: 
             raise CheckError(f"{name} still runs, so it was not ended: {error}")
         print(f"{name}'s session ended, but its terminal record stayed: {error}")
     stopped = f" Its leftover tasks stopped with it ({agent['still_running']})." if agent.get("still_running") else ""
-    print(f"ended {name}.{stopped} Its worktree, branch and backlog line stay. Resume it with:\n"
+    print(f"ended {name}.{stopped} Its worktree, branch and item in the notes stay. Resume it with:\n"
           f"  {THIS_SCRIPT} --resume {name}")
     return 0
 
