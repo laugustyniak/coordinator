@@ -130,6 +130,8 @@ esac
         self.assertTrue(written.startswith("# Brief\n"), written)
         self.assertIn("### Findings from review\n\n## Report\n", written)
         self.assertIn("`## Findings`", written)
+        self.assertIn("`## Issues filed`", written)
+        self.assertEqual(written.count("## Questions for the user"), 1, written)
         self.assertIn("hc send t1 ", written)
         self.assertNotIn("<coordinator", written)
         self.assertNotIn("```", written)

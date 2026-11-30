@@ -93,9 +93,12 @@ removed delegate. `claude --resume <session id>` still opens its session.
 
 1. Read its `REPORT.md` and its inbox items, which `fleet_status.py` lists.
    Move each open item that its landing did not settle into the backlog.
+   Relay each unsettled entry under the report's "Findings" as the
+   coordinator skill says.
 2. End it with the coordinator skill's
    `scripts/delegate_end.py <name> --now`, adding `--relayed` once its
-   inbox items are in yours. That stops its process, closes its tab and
+   inbox items are in yours and its report's findings are relayed or
+   settled. That stops its process, closes its tab and
    writes an ended record, so the fleet watcher prints no `gone` line for
    it. A watcher armed with a list of delegates is stopped and armed again
    without this one.

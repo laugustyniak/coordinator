@@ -10,7 +10,8 @@ exist. It runs the cap check, then starts Claude Code in a new herdr-core
 terminal whose first message is "Read <brief> and do what it says." When
 the brief lacks any of the report headings "## Questions for the user",
 "## Issues filed" and "## Findings", it first appends brief.md's Report
-section to the brief file, with your terminal's address in it. With
+section to the brief file, with your terminal's address in it and without
+the entries for headings the brief already has. With
 --resume it starts that existing session again and sends nothing: use it
 for a delegate whose terminal is gone, with the session id from its backlog
 handle. A delegate ended with delegate_end.py comes back with
@@ -64,6 +65,18 @@ def report_section(coordinator_address: str) -> str:
     return "\n".join(section).strip().replace("<coordinator's address>", coordinator_address)
 
 
+def without_headings(section: str, present: list[str]) -> str:
+    """The Report section without its list entries for the report headings the brief already has."""
+    entry_starts = tuple(f"- `## {title}`" for title in present)
+    kept, dropping = [], False
+    for line in section.splitlines():
+        if not line.startswith("  "):
+            dropping = line.lower().startswith(entry_starts)
+        if not dropping:
+            kept.append(line)
+    return "\n".join(kept).replace("these three headings", "these headings")
+
+
 def add_report_section(brief: str, coordinator_address: str) -> bool:
     """Append brief.md's Report section to a brief that lacks one of its report headings. True when it did."""
     path = Path(brief)
@@ -71,9 +84,13 @@ def add_report_section(brief: str, coordinator_address: str) -> bool:
     words = " ".join(text.split()).lower()
     heading_lines = (watch_agents.MARKDOWN_HEADING.match(line) for line in text.splitlines())
     headings = {match.group(1).rstrip(":").strip().lower() for match in heading_lines if match}
-    if all(title in headings or f"`## {title}`" in words for title, _, _ in watch_agents.REPORT_HEADINGS):
+    present = [title for title, _, _ in watch_agents.REPORT_HEADINGS
+               if title in headings or f"`## {title}`" in words]
+    if len(present) == len(watch_agents.REPORT_HEADINGS):
         return False
     section = report_section(coordinator_address)
+    if present:
+        section = without_headings(section, present)
     separator = "\n" if text.endswith("\n") else "\n\n"
     with path.open("a", encoding="utf-8") as appended:
         appended.write(f"{separator}{section}\n")
@@ -126,7 +143,7 @@ def main() -> int:
             return cap.returncode
 
         if brief and add_report_section(brief, coordinator["address"]):
-            print(f"The brief lacked the report headings, so brief.md's Report section was appended to {brief}")
+            print(f"The brief lacked report headings, so brief.md's Report section was appended to {brief}")
 
         tab_label = f"{domain} [{args.task}]"
         first_message = None if args.resume else f"Read {brief} and do what it says."
