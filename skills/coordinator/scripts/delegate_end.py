@@ -21,8 +21,13 @@ that is not yours. It also refuses:
 
   quiet under a day, or no model response found in its transcript
                            pass --now to end it anyway
-  items in its inbox       questions, tasks and open findings. Relay each to the
-                           user in your own inbox, or close the ones already
+  items in its inbox       questions, tasks and open findings
+  findings in its report   list entries under "## Findings" in its REPORT.md,
+                           the file the fleet watcher reads, or a REPORT.md
+                           that cannot be read
+                           The refusal lists both. Relay each to the user in
+                           your own inbox, leave a note for the owner of one
+                           outside your domain, or close the ones already
                            settled, then pass --relayed
 
 Resuming starts the same session in a new terminal and tab with the same
@@ -47,6 +52,8 @@ import config  # noqa: E402
 import fleet  # noqa: E402
 import live_without_status  # noqa: E402
 import inbox_state  # noqa: E402
+import watch_agents  # noqa: E402
+import watch_domain  # noqa: E402
 from background_tasks import is_working  # noqa: E402
 from fleet import CheckError, age, run  # noqa: E402
 
@@ -61,6 +68,21 @@ def quiet_since(agent: dict, now: dt.datetime) -> dt.datetime | None:
     return fleet.last_response(fleet.session_of(agent), now)
 
 
+def report_findings(herd: fleet.Fleet, domain: str, agent: dict) -> tuple[str | None, list[str] | None]:
+    """The delegate's REPORT.md, found as the fleet watcher finds it, and the entries under its Findings heading,
+    which are None when the file is there and cannot be read."""
+    cwds = [member["agent"]["cwd"] for member in herd.members_of(domain)]
+    path, _ = watch_agents.report_mtime(agent["cwd"], watch_domain.watch_name(agent), cwds.count(agent["cwd"]) > 1)
+    if path is None:
+        return None, []
+    entries = watch_agents.report_entries(path)
+    return path, None if entries is None else entries.get("findings", [])
+
+
+def counted(count: int, noun: str) -> str:
+    return f"{count} {noun}{'' if count == 1 else 's'}"
+
+
 def list_idle(herd: fleet.Fleet, domain: str, now: dt.datetime) -> int:
     if domain in fleet.DOMAINS_KEPT_RUNNING:
         print(f"{domain} is in keep_running, so its delegates are not ended.")
@@ -73,17 +95,41 @@ def list_idle(herd: fleet.Fleet, domain: str, now: dt.datetime) -> int:
         since = quiet_since(agent, now)
         if since is None or now - since < fleet.IDLE_BEFORE_ENDING:
             continue
-        rows.append((since, agent.get("name") or agent["address"], member["task"], len(inbox_state.inbox_items(agent))))
+        items = len(inbox_state.inbox_items(agent))
+        findings = report_findings(herd, domain, agent)[1]
+        held = ([f"its inbox holds {counted(items, 'item')}"] if items else []) \
+            + (["its report cannot be read"] if findings is None else
+               [f"its report lists {counted(len(findings), 'finding')}"] if findings else [])
+        rows.append((since, agent.get("name") or agent["address"], member["task"], " and ".join(held)))
     if not rows:
         print("No delegate of yours has been quiet for a day.")
         return 0
     print(f"Quiet for a day or more: {len(rows)} of your delegates. End each with:")
-    for since, name, task, items in sorted(rows):
-        relay = f"   its inbox holds {items} item{'s' if items > 1 else ''}: relay them first, then add --relayed" if items else ""
+    for since, name, task, held in sorted(rows):
+        relay = f"   {held}: relay first, then add --relayed" if held else ""
         print(f"  {THIS_SCRIPT} {name}   # [{task}] quiet {age(since, now)}{relay}")
     print("Each keeps its worktree, branch and backlog line. Resume one with --resume <agent> "
           "when a review, an answer or a check result arrives for it.")
     return 0
+
+
+def refuse_unrelayed(herd: fleet.Fleet, domain: str, agent: dict, name: str) -> None:
+    """Refuse while the delegate's inbox or report holds something to relay, listing all of it at once."""
+    held = []
+    items = inbox_state.inbox_items(agent)
+    if items:
+        held += [f"{name}'s inbox holds {counted(len(items), 'item')}:", *(f"  {item}" for item in items)]
+    path, findings = report_findings(herd, domain, agent)
+    if findings is None:
+        held.append(f"{name}'s report cannot be read, so its findings are unknown: {path}")
+    elif findings:
+        held += [f"{name}'s report lists {counted(len(findings), 'finding')}, in {path}:",
+                 *(f"  finding: {finding}" for finding in findings)]
+    if held:
+        listed = "\n".join(held)
+        raise Refused(f"{listed}\nRelay each question, task and finding to the user in your own inbox, leave a note "
+                      "for the owner of a finding outside your domain, or close the ones already settled, then "
+                      "pass --relayed")
 
 
 def end(herd: fleet.Fleet, domain: str, target: str, now: dt.datetime, relayed: bool, end_now: bool) -> int:
@@ -106,12 +152,8 @@ def end(herd: fleet.Fleet, domain: str, target: str, now: dt.datetime, relayed: 
                       "pass --now to end it anyway")
     if since is not None and now - since < fleet.IDLE_BEFORE_ENDING and not end_now:
         raise Refused(f"{name} responded {age(since, now)} ago, under a day; pass --now to end it anyway")
-    items = inbox_state.inbox_items(agent)
-    if items and not relayed:
-        listed = "\n".join(f"  {item}" for item in items)
-        raise Refused(f"{name}'s inbox holds {len(items)} item{'s' if len(items) > 1 else ''}:\n{listed}\n"
-                      "Relay each question, task and finding to the user in your own inbox, or close the ones "
-                      "already settled, then pass --relayed")
+    if not relayed:
+        refuse_unrelayed(herd, domain, agent, name)
 
     slug, branch, _, _ = fleet.repo_of(agent["cwd"], herd.checkouts)
     terminal_text = subprocess.run(
@@ -212,7 +254,7 @@ def main() -> int:
     parser.add_argument("--list-idle", action="store_true", help="list your delegates quiet for a day or more")
     parser.add_argument("--resume", action="store_true", help="resume the ended delegate")
     parser.add_argument("--relayed", action="store_true",
-                        help="its inbox's questions, tasks and findings are relayed or settled")
+                        help="its inbox's questions, tasks and findings, and its report's findings, are relayed or settled")
     parser.add_argument("--now", action="store_true", help="end it though it responded within the last day")
     args = parser.parse_args()
     if not args.list_idle and not args.agent:

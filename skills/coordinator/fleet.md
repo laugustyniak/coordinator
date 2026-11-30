@@ -41,7 +41,9 @@ the tab and do not send again.
    It runs the cap check, starts Claude Code in a new terminal named
    `<name>` with the brief as its first message, and opens the tab
    "<domain> [<task>]". The terminal is your child, so the app lists the
-   delegate under you, and it keeps running when your session ends. When Git
+   delegate under you, and it keeps running when your session ends. When the
+   brief lacks any of the three report headings of brief.md, it first
+   appends brief.md's Report section to the brief file. When Git
    does not ignore `.scratch/` in the worktree, it adds it to the repo's
    `info/exclude`. Pick the model for each task from its
    brief, with no default: the cheapest model that will do this task well.
@@ -206,9 +208,10 @@ that ends it. Run it at Start and when the watcher prints its `rule ·` line
 about quiet delegates. Ending stops the session and removes its terminal and
 tab. The worktree, branch, backlog line, transcript and inbox items stay,
 and `fleet_status.py` lists the delegate as ended. The command refuses a
-delegate whose inbox holds questions, tasks or open findings: relay each to
-the user, or close the ones the backlog already settles, then pass
-`--relayed`. Write "ended <date>" on
+delegate whose inbox holds questions, tasks or open findings, or whose
+`REPORT.md` lists entries under "Findings", and lists each: relay each to
+the user, leave a note for the owner of a finding outside your domain, or
+close the ones the backlog already settles, then pass `--relayed`. Write "ended <date>" on
 its backlog line. A domain in the config's `keep_running` list never has its
 delegates ended.
 

@@ -56,16 +56,16 @@ def report_mtime(cwd, name, cwd_is_shared):
     return None, None
 
 
-def report_counts(path):
-    """The list entries under each of the report's fixed headings, as in "2 questions, 0 issues", or None
-    when it has none of them."""
+def report_entries(path):
+    """The first line of each list entry under each of the report's fixed headings that it has, by the
+    heading's title in lower case. None when the report cannot be read."""
     try:
         with open(path) as report:
             text = report.read()
     except (OSError, TypeError, UnicodeDecodeError):
         return None
     titles = {title for title, _, _ in REPORT_HEADINGS}
-    counts, current, in_fence = {}, None, False
+    entries, current, in_fence = {}, None, False
     for line in text.splitlines():
         if line.lstrip().startswith(("```", "~~~")):
             in_fence = not in_fence
@@ -75,16 +75,23 @@ def report_counts(path):
             title = heading.group(1).strip().rstrip(":").strip().lower()
             current = title if title in titles else None
             if current:
-                counts.setdefault(current, 0)
+                entries.setdefault(current, [])
             continue
         entry = current and not in_fence and TOP_LEVEL_LIST_ENTRY.match(line)
         first_word = entry and (entry.group(1).split() or [""])[0].rstrip(".,:;!").lower()
         if entry and first_word not in NO_ENTRY_WORDS:
-            counts[current] += 1
-    if not counts:
+            entries[current].append(entry.group(1).strip())
+    return entries
+
+
+def report_counts(path):
+    """The number of list entries under each of the report's fixed headings, as in "2 questions, 0 issues",
+    or None when it has none of them."""
+    entries = report_entries(path)
+    if not entries:
         return None
-    return ", ".join(f"{counts[title]} {one if counts[title] == 1 else many}"
-                     for title, one, many in REPORT_HEADINGS if title in counts)
+    return ", ".join(f"{len(entries[title])} {one if len(entries[title]) == 1 else many}"
+                     for title, one, many in REPORT_HEADINGS if title in entries)
 
 
 def findings_note(count):
