@@ -11,7 +11,8 @@ terminal whose first message is "Read <brief> and do what it says." When
 the brief lacks any of the report headings "## Questions for the user",
 "## Issues filed" and "## Findings", it first appends brief.md's Report
 section to the brief file, with your terminal's address in it and without
-the entries for headings the brief already has. With
+the entries for headings the brief already has. It closes a code block the
+brief leaves open before appending. With
 --resume it starts that existing session again and sends nothing: use it
 for a delegate whose terminal is gone, with the session id from its backlog
 handle. A delegate ended with delegate_end.py comes back with
@@ -84,7 +85,7 @@ def add_report_section(brief: str, coordinator_address: str) -> bool:
     """Append brief.md's Report section to a brief that lacks one of its report headings. True when it did."""
     path = Path(brief)
     text = path.read_text(encoding="utf-8")
-    outside_code = list(watch_agents.lines_outside_code(text))
+    outside_code, closing_fence = watch_agents.read_fences(text)
     words = " ".join(" ".join(outside_code).split()).lower()
     heading_lines = (watch_agents.MARKDOWN_HEADING.match(line) for line in outside_code)
     headings = {match.group(1).rstrip(":").strip().lower() for match in heading_lines if match}
@@ -96,6 +97,9 @@ def add_report_section(brief: str, coordinator_address: str) -> bool:
     if present:
         section = without_headings(section, present)
     separator = "\n" if text.endswith("\n") else "\n\n"
+    if closing_fence:
+        line_break = "" if text.endswith("\n") else "\n"
+        separator = f"{line_break}{closing_fence}\n\n"
     with path.open("a", encoding="utf-8") as appended:
         appended.write(f"{separator}{section}\n")
     return True

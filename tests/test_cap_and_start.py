@@ -4,7 +4,10 @@ from __future__ import annotations
 import json
 import unittest
 
-from tests.helpers import COORD_SCRIPTS, Sandbox, make_terminal
+from tests.helpers import COORD_SCRIPTS, Sandbox, add_script_paths, make_terminal
+
+add_script_paths()
+import watch_agents  # noqa: E402
 
 
 class TestDelegateCap(unittest.TestCase):
@@ -87,7 +90,7 @@ class TestDelegateCap(unittest.TestCase):
         work = self.sb.root / "wt"
         work.mkdir()
         brief = self.sb.root / "BRIEF.md"
-        brief.write_text("# Brief\n\n## Questions for the user\n\n### Findings from review\n")
+        brief.write_text("# Brief\n\n## Questions for the user\n\n### Findings from review\n\n~~~~text\n## Findings")
         run_log = self.sb.root / "hc_run.log"
         settings = json.loads(self.sb.config_path.read_text())
         settings["delegate_env"] = {"NODE_OPTIONS": "--max-old-space-size=4096"}
@@ -129,7 +132,7 @@ esac
         self.assertIn(f"--label fleet.brief={brief.resolve()}", run_log.read_text())
         written = brief.read_text()
         self.assertTrue(written.startswith("# Brief\n"), written)
-        self.assertIn("### Findings from review\n\n## Report\n", written)
+        self.assertIn("~~~~text\n## Findings\n~~~~\n\n## Report\n", written)
         self.assertIn("`## Findings`", written)
         self.assertIn("`## Issues filed`", written)
         self.assertEqual(written.count("## Questions for the user"), 1, written)
@@ -145,6 +148,9 @@ esac
         )
         self.assertEqual(again.returncode, 0, again.stdout + again.stderr)
         self.assertEqual(brief.read_text(), written)
+        outside_code = "\n".join(watch_agents.lines_outside_code(written))
+        for heading in ("\n## Questions for the user", "`## Issues filed`", "`## Findings`"):
+            self.assertEqual(outside_code.count(heading), 1, written)
 
     def test_report_headings_quoted_only_in_a_code_block_are_appended(self):
         brief = self.sb.root / "BRIEF.md"

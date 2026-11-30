@@ -48,7 +48,8 @@ the tab and do not send again.
    delegate under you, and it keeps running when your session ends. When the
    brief lacks any of the three report headings of brief.md, it first
    appends brief.md's Report section to the brief file, without the entries
-   for headings the brief already has. When Git
+   for headings the brief already has, after closing a code block the brief
+   leaves open. When Git
    does not ignore `.scratch/` in the worktree, it adds it to the repo's
    `info/exclude`. Pick the model for each task from its
    brief, with no default: the cheapest model that will do this task well.

@@ -70,11 +70,11 @@ def indent_of(line):
     return len(line) - len(line.lstrip())
 
 
-def lines_outside_code(text):
-    """The lines that are not in a fenced code block, fences matched as CommonMark matches them: a block
-    closes at a fence of the same character, at least as long, with nothing after it, or where the list
-    entry that holds it ends."""
-    fence, list_indent = None, 0
+def read_fences(text):
+    """The lines that are not in a fenced code block, and the line that would close a block the text leaves
+    open, or None. Fences are matched as CommonMark matches them: a block closes at a fence of the same
+    character, at least as long, with nothing after it, or where the list entry that holds it ends."""
+    outside, fence, list_indent = [], None, 0
     for line in text.splitlines():
         indent = indent_of(line)
         if fence:
@@ -99,7 +99,12 @@ def lines_outside_code(text):
             fence = opening.group(1), holder_indent
             if not item:
                 continue
-        yield line
+        outside.append(line)
+    return outside, " " * fence[1] + fence[0] if fence else None
+
+
+def lines_outside_code(text):
+    return read_fences(text)[0]
 
 
 def report_entries(path):
