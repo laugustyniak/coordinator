@@ -59,10 +59,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import fleet  # noqa: E402
 import inbox_state  # noqa: E402
 from fleet import CheckError, run  # noqa: E402
+from restart_screen import READY, ends_with_ready, last_reply_text, prompt_box_content  # noqa: E402
 
-READY = "ready for restart"
-REPLY_MARK = "⏺"
-PROMPT_MARK = "❯"
 EXIT_COMMAND = "/exit"
 SHELLS = {"zsh", "bash", "fish", "sh"}
 SECONDS_TO_WAIT_FOR_EXIT = 40
@@ -88,8 +86,7 @@ def ask_text(reason: str) -> str:
 
 
 def replied_ready(address: str) -> bool:
-    text = run(["hc", "read", "--lines", "400", address])
-    return any(line.strip().lower().startswith(f"{REPLY_MARK} {READY}") for line in text.splitlines())
+    return ends_with_ready(last_reply_text(run(["hc", "read", "--lines", "400", address])))
 
 
 def agent_in(address: str) -> dict | None:
@@ -128,9 +125,7 @@ def background_copies_since(started_ms: float) -> list[str]:
 
 def prompt_box_text(address: str) -> str | None:
     """The text in the session's prompt box, or None when its screen shows no prompt box."""
-    lines = run(["hc", "read", address]).splitlines()
-    prompts = [line for line in lines if line.strip().startswith(PROMPT_MARK)]
-    return prompts[-1].split(PROMPT_MARK, 1)[1].replace("\xa0", " ").strip() if prompts else None
+    return prompt_box_content(run(["hc", "read", address]))
 
 
 def exit_session(agent: dict) -> None:
@@ -141,6 +136,8 @@ def exit_session(agent: dict) -> None:
     no draft.
     """
     address = agent["address"]
+    if prompt_box_text(address) is None:
+        raise Refused(f"terminal {address} shows no prompt box, so {EXIT_COMMAND} was not typed")
     asked_at_ms = time.time() * 1000
     run(["hc", "keys", address, *EXIT_COMMAND])
     typed = prompt_box_text(address)

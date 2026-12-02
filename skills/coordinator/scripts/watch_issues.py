@@ -5,7 +5,8 @@ newest first. The domain owns the checkouts its backlog's Boundary names
 before the line that starts "Adjacent", bold or not.
 
 A pull request from the GitHub account gh is signed in as is skipped: it is
-the user's own or a delegate's. That login is read once per watcher.
+the user's own or a delegate's. The query reads viewer { login } alongside
+the repository.
 
 Each repo's record holds when it was last read and the numbers already
 seen, so a restarted watcher reports none again. A repo read for the first
@@ -17,7 +18,6 @@ item in the coordinator's inbox names it.
 from __future__ import annotations
 
 import datetime as dt
-import functools
 import json
 import re
 
@@ -33,6 +33,7 @@ NEWEST_OPEN = "first: 50, states: OPEN, orderBy: {field: CREATED_AT, direction: 
 PAGE_FIELDS = "pageInfo { hasNextPage endCursor }"
 OPENED_QUERY = f"""query($owner: String!, $name: String!, $withIssues: Boolean!, $withPulls: Boolean!,
     $issuesCursor: String, $pullsCursor: String) {{
+  viewer {{ login }}
   repository(owner: $owner, name: $name) {{
     issues({NEWEST_OPEN}, after: $issuesCursor) @include(if: $withIssues) {{
       {PAGE_FIELDS} nodes {{ number title url createdAt }} }}
@@ -48,16 +49,6 @@ def epoch(stamp):
     return dt.datetime.fromisoformat(stamp.replace("Z", "+00:00")).timestamp()
 
 
-@functools.lru_cache(maxsize=None)
-def signed_in_login():
-    """The GitHub user gh is signed in as. A failed read raises, so it is not cached."""
-    data, failure = run_json("gh", "api", "user")
-    login = data.get("login") if isinstance(data, dict) else None
-    if not login:
-        raise ReadFailed(failure or "gh api user gave no login")
-    return login
-
-
 def open_since(slug, cutoff):
     """The repo's open issues, and other accounts' open pull requests, created at or after cutoff, and why
     GitHub did not give them. Either is None. A pull request has "opened_by", its author's login."""
@@ -71,9 +62,13 @@ def open_since(slug, cutoff):
             if cursors.get(kind):
                 command += ["-f", f"{variable.lower()}Cursor={cursors[kind]}"]
         data, failure = run_json(*command)
-        repository = ((data or {}).get("data") or {}).get("repository") if isinstance(data, dict) else None
+        body = (data or {}).get("data") if isinstance(data, dict) else None
+        repository = body.get("repository") if isinstance(body, dict) else None
         if not repository:
             return None, failure or "GitHub's answer held no repository"
+        viewer = (body.get("viewer") or {}).get("login")
+        if not viewer:
+            return None, failure or "GitHub's answer held no viewer login"
         for kind in list(cursors):
             page = repository[kind]
             reached_cutoff = False
@@ -87,7 +82,7 @@ def open_since(slug, cutoff):
                     found.append(node)
                     continue
                 login = (node["author"] or {}).get("login") or "ghost"
-                if login != signed_in_login():
+                if login != viewer:
                     found.append({**node, "opened_by": login})
             if reached_cutoff or not page["pageInfo"]["hasNextPage"]:
                 del cursors[kind]

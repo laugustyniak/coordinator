@@ -170,7 +170,8 @@ def prune_state(
             continue
         ended = entry.get("state") in ("MERGED", "CLOSED", "MISSING")
         left_open_list = slug in open_map and number.isdigit() and int(number) not in open_map[slug]
-        if not (ended or left_open_list):
+        not_own = entry.get("own") is False
+        if not (ended or left_open_list or not_own):
             entry.pop("unwatched_at", None)
             continue
         if now - entry.setdefault("unwatched_at", now) >= UNWATCHED_PR_KEPT_SECONDS:

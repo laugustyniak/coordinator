@@ -29,7 +29,7 @@ def run_json(*args, cwd=None):
         return None, failure or f"{args[0]} printed no JSON"
 
 
-PR_FIELDS = """state reviewDecision headRefName
+PR_FIELDS = """state reviewDecision headRefName author { login }
   reviews(last: 100) { totalCount nodes { author { login } } }
   comments(last: 100) { totalCount nodes { author { login } } }
   commits(last: 1) { nodes { commit { statusCheckRollup { state } } } }"""
@@ -89,6 +89,9 @@ def pr_snapshot(prs):
             failed[repo] = failure or "GitHub's answer held no repository"
             continue
         viewer = (body.get("viewer") or {}).get("login")
+        if not viewer:
+            failed[repo] = failure or "GitHub's answer held no viewer login"
+            continue
         not_found = {
             error["path"][-1] for error in data.get("errors") or []
             if isinstance(error, dict) and error.get("type") == "NOT_FOUND" and error.get("path")
@@ -103,9 +106,11 @@ def pr_snapshot(prs):
                 continue
             nodes = pr["commits"]["nodes"]
             rollup = nodes and nodes[0]["commit"]["statusCheckRollup"]
+            author = (pr.get("author") or {}).get("login")
             snap[f"{repo}#{n}"] = {
                 "slug": name,
                 "branch": pr.get("headRefName"),
+                "own": author == viewer,
                 "state": pr["state"],
                 "checks": ROLLUP_RESULT.get(rollup["state"]) if rollup else None,
                 "review": pr.get("reviewDecision") or "",

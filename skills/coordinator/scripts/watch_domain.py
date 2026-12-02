@@ -65,11 +65,15 @@ def watched_pr_specs(found, watched_before, open_numbers, failed, prs_seen, text
     - it left the open state and no poll has seen that yet;
     - its repo is no longer searched, the backlog still names it, and no poll has seen it leave the open
       state.
-    One still open that the backlog no longer names is dropped without a line."""
+    One from another GitHub account, or one still open that the backlog no longer names, is dropped
+    without a line."""
     kept = set()
     for spec in watched_before - found:
+        entry = prs_seen.get(spec, {})
+        if entry.get("own") is False:
+            continue
         slug, number = spec.rsplit("#", 1)
-        state = prs_seen.get(spec, {}).get("state")
+        state = entry.get("state")
         left_open_state = slug in open_numbers and int(number) not in open_numbers[slug]
         repo_not_searched = slug not in open_numbers and slug not in failed
         still_named = fleet.names_pull_request(text, slug, int(number), needs_link=False)

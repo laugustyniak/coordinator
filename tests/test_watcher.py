@@ -286,10 +286,9 @@ class TestNewPullRequestLines(unittest.TestCase):
 
         def gh(*command):
             calls.append(command[2])
-            if command[2] == "user":
-                return {"login": "me"}, None
             last_page = {"hasNextPage": False, "endCursor": None}
-            return {"data": {"repository": {"issues": {"pageInfo": last_page, "nodes": []},
+            return {"data": {"viewer": {"login": "me"},
+                             "repository": {"issues": {"pageInfo": last_page, "nodes": []},
                                             "pullRequests": {"pageInfo": last_page, "nodes": pulls}}}}, None
 
         backlog = "- https://github.com/org/app/pull/22 and org/app#23 are followed.\n"
@@ -298,8 +297,6 @@ class TestNewPullRequestLines(unittest.TestCase):
         def poll(seen, at):
             return watch_issues.opened_lines({"org/app"}, seen, at, watch_issues.open_since, backlog, inbox)
 
-        watch_issues.signed_in_login.cache_clear()
-        self.addCleanup(watch_issues.signed_in_login.cache_clear)
         with mock.patch.object(watch_issues, "run_json", gh):
             first, seen, failed = poll({}, now - 90)
             self.assertEqual((first, failed, calls), ([], {}, []))
@@ -310,7 +307,7 @@ class TestNewPullRequestLines(unittest.TestCase):
             lines, seen, _ = poll(seen, now + 400)
             self.assertEqual(lines, ["pr org/app#26 opened by guest · Change 26 · https://github.com/org/app/pull/26"])
             self.assertEqual(poll(seen, now + 490)[0], [])
-        self.assertEqual(calls.count("user"), 1)
+        self.assertEqual(calls.count("user"), 0)
 
 
 class TestWatcherCheckCLI(unittest.TestCase):
