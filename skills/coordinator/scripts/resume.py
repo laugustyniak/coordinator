@@ -8,6 +8,9 @@ only the sections' sizes when the text outside Done is over its limit.
 For either shape, its first line warns when the whole output passes
 CUT_AT_CHARS.
 
+after_compaction_text is what the SessionStart hook with the matcher "compact"
+prints: a block small enough for a hook's output, computed on this machine.
+
 For a notes file whose Later and Done are in a second file it prints the
 whole notes file, with an OVER line first when a part is over its limit.
 Then it prints the first line of each Later item, newest last, up to
@@ -19,7 +22,11 @@ exist.
 
 from __future__ import annotations
 
+import datetime as dt
+import os
+import re
 from pathlib import Path
+from typing import Callable
 
 import backlog
 import fleet
@@ -27,6 +34,9 @@ from watch_lock import watcher_running
 
 SECTIONS_READ_AGAIN = ("## Boundary", "## Standing yes", "## Open")
 CUT_AT_CHARS = 30_000
+MOST_ASKS_LISTED = 15
+MOST_DELEGATES_LISTED = 20
+LINE_CHARS = 240
 
 
 def warnings_about_the_files(notes: backlog.Notes) -> list[str]:
@@ -113,3 +123,69 @@ def resume_text(domain: str, status: str) -> str:
                 f"can lose its middle, which here holds part of {notes.files.notes.name}. Read "
                 f"{notes.files.notes} in parts.\n\n{text}")
     return text
+
+
+def shortened(text: str) -> str:
+    one_line = re.sub(r"\s*\n\s*", " ", text.strip())
+    return one_line if len(one_line) <= LINE_CHARS else one_line[: LINE_CHARS - 1] + "…"
+
+
+def and_more(hidden: int) -> list[str]:
+    return [f"  and {hidden} more"] if hidden > 0 else []
+
+
+def in_a_coordinator_terminal(terminals_file: str | None) -> bool:
+    address = os.environ.get("HC_TERMINAL_ID")
+    if not address:
+        return False
+    if terminals_file:
+        here = next((a for a in fleet.load_agents(terminals_file) if a["address"] == address), None)
+    else:
+        terminal = fleet.terminal_or_none(address)
+        here = fleet.as_agent(terminal) if terminal else None
+    return bool(here and here.get("role") == "coordinator")
+
+
+def delegate_line(delegate: dict, now: dt.datetime) -> str:
+    status, since = delegate["status"], delegate.get("status_since")
+    if delegate.get("still_running"):
+        return f"[{delegate['task']}]  idle, {delegate['still_running']}"
+    return f"[{delegate['task']}]  {status}" + (f" for {fleet.age(since, now)}" if since else "")
+
+
+def after_compaction_block(state: dict) -> str:
+    now, domain = state["now"], state["domain"]
+    asks = sorted(state["asks"], key=lambda ask: ask["since"] or dt.datetime.min.replace(tzinfo=dt.timezone.utc))
+    live = [d for d in state["delegates"] if d["status"] != "ended"]
+    ended = len(state["delegates"]) - len(live)
+
+    out = [watcher_line(domain), ""]
+    if asks:
+        waiting = sum(ask["count"] for ask in asks)
+        out.append(f"Waiting on the user ({waiting}):")
+        out += ["  " + shortened(f"{fleet.age(ask['since'], now) if ask['since'] else 'now':>4}  {ask['kind']:<8}  "
+                                f"{ask['holder']}  {ask['ask']}") for ask in asks[:MOST_ASKS_LISTED]]
+        out += and_more(len(asks) - MOST_ASKS_LISTED)
+    else:
+        out.append("Nothing waits on the user.")
+    out += ["", f"Live delegates ({len(live)}):" if live else "No live delegates."]
+    out += ["  " + shortened(delegate_line(d, now)) for d in live[:MOST_DELEGATES_LISTED]]
+    out += and_more(len(live) - MOST_DELEGATES_LISTED)
+    if ended:
+        out.append(f"{ended} ended {'delegate' if ended == 1 else 'delegates'} not listed.")
+    out += ["", f"This block read no GitHub data. Run {fleet.SCRIPTS}/fleet_status.py --resume {domain} "
+                f"for the notes and pull requests."]
+    return "\n".join(out)
+
+
+def after_compaction_text(args, collect: Callable[[], dict]) -> str:
+    """The block the SessionStart hook prints. Empty outside a coordinator's terminal.
+
+    A failed check becomes one line, so a hook that runs this never breaks a session start.
+    """
+    try:
+        if not args.domain and not in_a_coordinator_terminal(args.terminals):
+            return ""
+        return after_compaction_block(collect())
+    except Exception as error:
+        return f"fleet_status: could not check the fleet after compaction: {type(error).__name__}: {error}"

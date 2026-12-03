@@ -140,6 +140,37 @@ On Linux, add this line with `crontab -e`:
 
 Each run logs what it found to `<state_dir>/watcher-check.jsonl`.
 
+Then ask whether they want the after-compaction hook. After Claude Code
+compacts a coordinator's context, the summary can drop whether the fleet
+watcher still runs and which questions and tasks wait on the user. The hook
+prints both again at the start of the compacted session, with each live
+delegate's status. It also tells the session to run
+`fleet_status.py --resume` for the notes and pull requests. It reads no
+GitHub data, so it takes under a second. It prints nothing in a terminal
+that is not labelled as a coordinator. It changes `settings.json`, so
+show them the entry and add it only on a yes. Merge it into the
+`SessionStart` list in `~/.claude/settings.json` and keep the entries
+already there:
+
+```json
+{
+  "hooks": {
+    "SessionStart": [
+      {
+        "matcher": "compact",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 ~/.claude/skills/coordinator/scripts/fleet_status.py --after-compaction",
+            "timeout": 5
+          }
+        ]
+      }
+    ]
+  }
+}
+```
+
 ## 4. The Inbox plugin
 
 Skip when `claude plugin list` shows `inbox`. Otherwise:

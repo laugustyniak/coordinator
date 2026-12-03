@@ -70,7 +70,10 @@ leaves out.
 
 After compaction, run `scripts/fleet_status.py --resume <domain>` and read
 all it prints, then run the fleet-sweep skill and arm the fleet watcher
-again. When asked to restart, take the steps in [restart.md](restart.md).
+again. A SessionStart hook with the matcher `compact`, when installed, prints
+the watcher, the asks waiting on the user and the live delegates
+(`fleet_status.py --after-compaction`); `--resume` still gives the notes.
+When asked to restart, take the steps in [restart.md](restart.md).
 
 ## Each item
 
