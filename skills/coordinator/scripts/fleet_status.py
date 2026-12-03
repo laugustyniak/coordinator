@@ -3,6 +3,8 @@
 Print where one coordinator's work stands, grouped by who acts next.
 
   fleet_status.py [<domain>]        default: the coordinator in this terminal
+  fleet_status.py --after-compaction [<domain>]
+                                    what a compaction summary may have dropped
 
 The rows come from two sources, so work stays listed after its delegate's
 session ends: the delegates `hc ls` lists, and the open pull
@@ -40,6 +42,15 @@ Who an open pull request waits on, first match wins:
 Each wait shows the time of the event that started it. Where GitHub's
 answer holds no such event, the row says when the pull request opened.
 
+--after-compaction prints, from this machine only and in under a second: whether the
+domain's fleet watcher runs, each question and task waiting on the user, and
+each live delegate with how long it has had its status. It reads no GitHub
+data. A SessionStart hook with the matcher "compact" runs it for a
+coordinator, and a terminal that is not a coordinator prints nothing. It
+stays under 10,000 characters, the most Claude Code passes a hook's output
+to the session whole. It exits 0 even when a check fails, so it never breaks
+a session start. Run --resume afterwards for the notes and pull requests.
+
 Exit status: 0 printed, 2 a source could not be read. It never prints a
 partial table.
 """
@@ -57,13 +68,15 @@ import fleet  # noqa: E402
 import inbox_state  # noqa: E402
 from fleet import CheckError, age, parse_time, repo_of  # noqa: E402
 from pr_waits import waits_on  # noqa: E402
-from resume import resume_text  # noqa: E402
+from resume import after_compaction_text, resume_text  # noqa: E402
 from status_prs import fetch_pull_requests  # noqa: E402
 
 DEFAULT_BRANCHES = ("main", "master")
 
 
-def collect(args: argparse.Namespace) -> dict:
+def collect(args: argparse.Namespace, quick: bool = False) -> dict:
+    """The fleet's state. quick leaves out what needs GitHub, Git checkouts or transcripts:
+    pull requests, repo lookups and last-response times."""
     now = parse_time(args.at) if args.at else dt.datetime.now(dt.timezone.utc)
     herd = fleet.Fleet(args.terminals)
     agents, backlogs = herd.agents, herd.backlogs
@@ -74,10 +87,10 @@ def collect(args: argparse.Namespace) -> dict:
     ended = [r for r in fleet.ended_records(domain) if r["session"] not in live_sessions]
 
     checkout = herd.checkouts
-    worked_in = herd.repos_worked_in(domain) | {
+    worked_in = set() if quick else herd.repos_worked_in(domain) | {
         slug for slug in (repo_of(record["cwd"], checkout)[0] for record in ended) if slug
     }
-    slugs = worked_in | herd.repos_of(domain)
+    slugs = set() if quick else worked_in | herd.repos_of(domain)
 
     saved_prs = dict(item.split("=", 1) for item in args.prs)
     pull_requests: dict[str, list[dict]] = {}
@@ -116,6 +129,8 @@ def collect(args: argparse.Namespace) -> dict:
     asks = asks_of(coordinator, "coordinator") if coordinator else []
     findings: list[dict] = []
     def pull_request_at(cwd: str) -> tuple[str | None, str | None, str | None, dict | None]:
+        if quick:
+            return None, None, None, None
         slug, branch, commit, _ = repo_of(cwd, checkout)
         candidates = [
             pr for pr in pull_requests.get(slug, [])
@@ -135,8 +150,10 @@ def collect(args: argparse.Namespace) -> dict:
             claimed.add((slug, pr["number"]))
         delegates.append(dict(
             task=task, name=agent.get("name"), address=agent["address"], session=session_id[:8], status=status,
-            last_response=None if status == "working" else fleet.last_response(session_id, now),
-            cwd=cwd, repo=slug, branch=branch, commit=commit, pr=pr, problem=repo_of(cwd, checkout)[3], **extra,
+            last_response=None if status == "working" or quick else fleet.last_response(session_id, now),
+            status_since=agent.get("status_since"),
+            cwd=cwd, repo=slug, branch=branch, commit=commit, pr=pr,
+            problem=None if quick else repo_of(cwd, checkout)[3], **extra,
         ))
 
     for member in members:
@@ -307,7 +324,8 @@ def as_json(state: dict) -> str:
 
     return json.dumps(dict(
         at=state["now"], domain=state["domain"], repos=state["repos"],
-        delegates=[dict(d, pr=slim(d["pr"], d["repo"])) for d in state["delegates"]],
+        delegates=[dict({k: v for k, v in d.items() if k != "status_since"}, pr=slim(d["pr"], d["repo"]))
+                   for d in state["delegates"]],
         asks=state["asks"],
         findings=state["findings"],
         backlog_only=[dict(item, pr=slim(item["pr"], item["repo"])) for item in state["backlog_only"]],
@@ -325,12 +343,23 @@ def main() -> int:
     parser.add_argument("--inbox-store", metavar="FILE", help="read a saved copy of the inbox mod's state")
     parser.add_argument("--resume", action="store_true",
                         help="first print the notes a coordinator reads after compaction or a restart")
+    parser.add_argument("--after-compaction", action="store_true",
+                        help="print the watcher, the asks waiting on the user and the live delegates, "
+                        "from this machine only; prints nothing outside a coordinator; exits 0 when a check fails")
     parser.add_argument("--at", metavar="TIME", help="ISO time to measure ages from; default: now")
     args = parser.parse_args()
+
+    if args.after_compaction and not (args.resume or args.json):
+        block = after_compaction_text(args, lambda: collect(args, quick=True))
+        if block:
+            print(block)
+        return 0
 
     try:
         if args.resume and args.json:
             raise CheckError("--resume prints text; run it without --json")
+        if args.after_compaction:
+            raise CheckError("--after-compaction prints text and takes neither --resume nor --json")
         state = collect(args)
         output = resume_text(state["domain"], render(state)) if args.resume else as_json(state) if args.json else render(state)
     except (CheckError, OSError, KeyError, TypeError, ValueError, IndexError) as error:

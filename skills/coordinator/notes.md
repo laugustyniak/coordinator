@@ -174,9 +174,11 @@ section's size: read Boundary and Standing yes yourself, and search Open for
 each delegate and ask you handle. Split it into two files as the trim steps
 below say.
 
-A hook that runs after compaction can name `--resume` and the notes file's
-path in one line. Load the notes through `--resume` itself: a hook's output
-reaches the session whole only up to 10,000 characters.
+A hook that runs after compaction can run `fleet_status.py --after-compaction`,
+which prints the watcher line, the asks waiting on the user and the live
+delegates from this machine alone, under 10,000 characters, and ends with
+the line to run `--resume`. Load the notes through `--resume` itself: a
+hook's output reaches the session whole only up to 10,000 characters.
 
 ## Size limits and the rule lines
 

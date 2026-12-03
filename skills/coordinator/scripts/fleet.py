@@ -37,6 +37,7 @@ from background_tasks import still_running
 from check_error import CheckError
 from config import CONFIG, CONFIG_FILE
 from notes_files import NOTES_DIR, DomainFiles, domain_files, domains_in, open_and_later, section_text, why_not_a_domain
+from terminal_fields import session_in_arguments, status_since
 
 HOME = Path.home()
 BACKLOG_DIR = NOTES_DIR
@@ -101,13 +102,6 @@ def session_of_process(pid: int | None) -> str:
         return ""
 
 
-def session_in_arguments(argv: list[str]) -> str:
-    for flag in ("--session-id", "--resume"):
-        if flag in argv[:-1]:
-            return argv[argv.index(flag) + 1]
-    return ""
-
-
 def as_agent(terminal: dict) -> dict:
     """One agent, from a terminal as `hc get` prints it."""
     labels = terminal.get("labels") or {}
@@ -118,6 +112,7 @@ def as_agent(terminal: dict) -> dict:
         address=terminal["address"],
         name=terminal.get("name"),
         status=status.get("state"),
+        status_since=status_since(terminal),
         still_running=still_running(terminal),
         turn=terminal.get("turn"),
         cwd=foreground.get("cwd") or terminal.get("cwd") or "",
