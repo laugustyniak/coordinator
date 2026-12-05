@@ -230,7 +230,7 @@ def main() -> int:
                          else [*model_flags, *effort_flags, "--session-id", session, first_message])
         delegate_flags = [str(arg) for arg in effective["delegate_claude_args"]]
         program = [fleet.CLAUDE, *delegate_flags, "--name", tab_label, *how_it_starts]
-        labels = {"fleet.domain": domain, "fleet.task": args.task}
+        labels = {"fleet.domain": domain, "fleet.task": args.task, "fleet.parent": coordinator["address"]}
         brief_label = brief or saved.get("brief")
         if brief_label:
             labels["fleet.brief"] = brief_label

@@ -14,7 +14,7 @@ The [coordinator skill](https://github.com/petekp/coordinator) for Claude Code r
 
 When you install this layout, offer the person the inbox plugin too, unless `claude plugin list` already shows `inbox` or Claude Code isn't installed. On a yes, run `claude plugin marketplace add petekp/inbox` and then `claude plugin install inbox@inbox`. It takes effect in new Claude Code sessions, and in open ones after `/reload-plugins`. The plugin installs and updates its own Herdr panel. The first `/inbox` inside the Herdr app offers it, and the person presses Install. The right-hand panel in the picture above is that panel, on its Status view.
 
-The top row checks GitHub once a day for a newer version of this layout. Tell the person when you tell them what the mods run, and ask whether to keep the check. On a no, set `CHECK_FOR_UPDATES` to `false` in `mods/coordinator-topbar/main.js`. To update an installed copy, follow "Updating" at the end.
+The top row checks GitHub daily for layout updates. Tell the person what the mods run and ask whether to keep this check; on no, set `CHECK_FOR_UPDATES` to `false` in `mods/coordinator-topbar/main.js`. Update via "Updating" at the end.
 
 ## What you see
 
@@ -85,7 +85,7 @@ Sub-agents sit under their parent, one 26px row each, indented 39px.
 
 - Tree lines run down the left, 1.5px wide in `input`, with rounded corners.
 - Each row shows the program's 14px icon (in one color when tinted, otherwise as its picture), the name in 13.5px text, the inbox counts, and the status.
-- A blocked sub-agent shows a steady 7px dot in `blocked`, never the "Needs you" pill or the "!". Its questions go to its coordinator, and only the coordinator asks the person. The parent still takes the blocked sub-agent's place in Priority order.
+- A blocked sub-agent shows a steady 7px `blocked` dot, never "Needs you" or "!". Its questions go to its coordinator; the parent takes its Priority rank. After a restart, `fleet.parent` and `fleet.domain` regroup live delegates under the new coordinator.
 - The sub-agent on screen is drawn in `foreground` on the `raised` background. The others are `muted`.
 
 Tabs with no agent in them, such as a shell, have no agent row. They show in two places.
@@ -110,7 +110,7 @@ Cmd-K opens a popup near the top of the window. It is 560px wide and at most 80%
 
 - It has the `popover` background and 18px padding. At the top is "Go to an agent" in 15px semibold, with an "Esc" key label at the right in 11px `dim`.
 - Under it is a 36px search field with 9px corners and a 1px `accent` border on `background`. It has a 15px search icon and the placeholder "Go to an agent…".
-- Each agent is a 30px row with 8px corners. It shows the agent's tile, its name and inbox counts, its machine when remote, and its status.
+- Rows are 30px with 8px corners, showing tile, name, inbox counts, remote machine and status. Blocked or searched children show indented under their parent and focus or peek on select.
 - The selected row has the `hover` background. The agent on screen has `selected` when it isn't the selected row.
 - The list is at most 360px tall and scrolls past that.
 - With nothing to show, it says "No agent matches." or "No agents yet."
@@ -154,7 +154,7 @@ The 42px tab bar is hidden while the shown tab holds a pinned agent. It shows on
 ### The jumper
 
 - Cmd-K opens the jumper with the agent on screen selected. Pressing Cmd-K again closes it.
-- It lists top-level agents in the list's order. Sub-agents shown under a parent are left out.
+- It lists top-level agents in list order, plus blocked child delegates (or any matching children while filtering).
 - Typing filters by the agent's name or its space's name.
 - Up and Down move the selection and wrap at the ends. The mouse wheel scrolls the list, and the selection follows it.
 - Enter or a click focuses that agent's pane and closes the jumper. The Esc key, or a click on the "Esc" label, closes it.
@@ -316,7 +316,7 @@ This layout adds the rest.
 ## Done when
 
 - `herdr-app check` passes on each of `mods/coordinator-agents`, `mods/coordinator-spaces` and `mods/coordinator-topbar`.
-- With `LATEST_URL` set to a local HTTP address serving a file that holds `const LAYOUT_VERSION = 2;`, and `LATEST_KEY` set to an unused key such as `coordinator.latest.test`, that key gets version 2, the dot shows, and its popup's Copy puts the update line on the clipboard. `python3 -m http.server` can serve the file. The unused key starts empty, so the check runs at once and the real key keeps its day-long wait. Restore both constants afterward.
+- With `LATEST_URL` serving a file holding `const LAYOUT_VERSION = 4;`, and `LATEST_KEY` set to an unused key like `coordinator.latest.test`, that key gets version 4, the dot shows, and Copy puts the update line on the clipboard. Serve with `python3 -m http.server`, and restore both constants afterward.
 - `layout.switch {name: "coordinator"}` shows the layout, and `herdr-app status` lists no errors.
 - While the installed copy is current, the top row shows only the search and sidebar toggle buttons.
 - Right-clicking an agent and choosing Pin to the top moves it under Pinned. `hc get <terminal>` shows `herdr.pinned` in its labels.

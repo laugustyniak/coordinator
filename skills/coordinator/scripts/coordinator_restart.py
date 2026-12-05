@@ -56,10 +56,12 @@ import time
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import assignments  # noqa: E402
 import config  # noqa: E402
 import fleet  # noqa: E402
 import inbox_state  # noqa: E402
 from fleet import CheckError, run  # noqa: E402
+from regroup import regroup_delegates  # noqa: E402
 from restart_screen import READY, ends_with_ready, last_reply_text, prompt_box_content  # noqa: E402
 
 EXIT_COMMAND = "/exit"
@@ -201,7 +203,7 @@ def start_in(address: str, domain: str, cwd: str, label: str) -> None:
         send_bare_text(address, f"cd {shlex.quote(cwd)} && {shlex.join(program)}")
         if herdr_cfg["split_inbox"]:
             open_inbox_panel(address, split_inbox=herdr_cfg["split_inbox"], inbox_mode=effective["inbox"])
-        report_started(address, domain)
+        report_started(address, domain, cwd=cwd)
         return
     labels = terminal.get("labels") or {}
     if not labels.get("herdr.space"):
@@ -215,7 +217,7 @@ def start_in(address: str, domain: str, cwd: str, label: str) -> None:
     run(["hc", "rm", address])
     if herdr_cfg["split_inbox"]:
         open_inbox_panel(started["address"], split_inbox=herdr_cfg["split_inbox"], inbox_mode=effective["inbox"])
-    report_started(started["address"], domain)
+    report_started(started["address"], domain, cwd=cwd)
 
 
 def open_inbox_panel(address: str, *, split_inbox: bool | None = None, inbox_mode: str | None = None) -> None:
@@ -245,7 +247,7 @@ def open_inbox_panel(address: str, *, split_inbox: bool | None = None, inbox_mod
         print(f"The inbox panel was not opened beside terminal {address}: {error}. Typing /inbox in the session opens it.")
 
 
-def report_started(address: str, domain: str) -> None:
+def report_started(address: str, domain: str, cwd: str | None = None) -> None:
     deadline = time.time() + SECONDS_TO_WAIT_FOR_START
     agent = None
     while time.time() < deadline:
@@ -259,6 +261,15 @@ def report_started(address: str, domain: str) -> None:
     session = fleet.session_of(agent)
     print(f"{domain} coordinator: new session {session[:8]} in terminal {address}, {agent['status']}, "
           f"Claude Code {fleet.claude_code_version(session)}")
+    regrouped, failed = regroup_delegates(domain, address, session, cwd=cwd or agent.get("cwd"))
+    if regrouped:
+        noun = "delegate" if len(regrouped) == 1 else "delegates"
+        print(f"Regrouped {len(regrouped)} surviving {noun} under {address}: {', '.join(regrouped)}")
+    for name, addr, detail in failed:
+        if addr:
+            print(f"Could not regroup {name} ({addr}): {detail}. Retry `hc label {addr} fleet.parent={address} fleet.domain={domain}`")
+        else:
+            print(f"Could not regroup surviving delegates ({name}): {detail}")
 
 
 def main() -> int:
@@ -283,6 +294,8 @@ def main() -> int:
     args = parser.parse_args()
 
     try:
+        if args.command != "ask":
+            domain = assignments.validate_safe_id(args.domain, "domain")
         herd = fleet.Fleet()
         own_address = os.environ.get("HC_TERMINAL_ID")
         if args.command == "ask":
@@ -300,7 +313,6 @@ def main() -> int:
                       else f"{domain}: not asked: {(sent.stderr or sent.stdout).strip()[:200]}")
             return 0
 
-        domain = args.domain
         if args.command != "start":
             herd.backlog(domain)
         label = getattr(args, "name", None) or coordinator_name(domain)
@@ -329,7 +341,7 @@ def main() -> int:
             )
             if herdr_cfg["split_inbox"]:
                 open_inbox_panel(terminal["address"], split_inbox=herdr_cfg["split_inbox"], inbox_mode=effective["inbox"])
-            report_started(terminal["address"], domain)
+            report_started(terminal["address"], domain, cwd=cwd)
             return 0
 
         replacing = args.command == "restart" and bool(args.terminal)

@@ -8,8 +8,10 @@ import { leadPanes, title } from "./tab-names.js";
 import { headerButton, initNewMenu, loadPrograms, newMenu } from "./new-agent.js";
 import { OTHER_TABS_GROUP, continued, otherTabs, splitTabs, tabRow, tabsSection, treeLines } from "./other-tabs.js";
 import { LABEL, palette, indexOf, nextIndex } from "./colors.js";
+import { buildTree } from "./grouping.js";
+import { initJumper, jumpRowsFor, jumpTo, renderJumper } from "./jumper.js";
 import { agentsWithWaitingAsIdle, waitingAsIdle } from "./waiting.js";
-import { v_flex, h_flex, InputState, Input, ScrollHandle } from "gpui-base";
+import { v_flex, h_flex, ScrollHandle } from "gpui-base";
 import { agents, terminals, panes, focused, spaces, run, hc, theme, settings, shared, setShared, setAgentOrder, openOverlay, closeOverlay, props, window, layout } from "herdr";
 
 // What the inbox plugin reports on a session's terminal: why the agent stopped,
@@ -63,10 +65,8 @@ const DEFAULT_SORT_ID = "grouped";
 const sortOf = () => SORTS.find((s) => s.id === (shared("agents.sort") ?? DEFAULT_SORT_ID)) ?? SORTS[0];
 // Addresses of pinned agents in the order dragged, in shared settings.
 const PIN_ORDER = "agents.pinned.order";
-const JUMP_ROW_HEIGHT = 30;
 // How far, in points, the pointer moves with the button held before a press on a pinned row becomes a drag.
 const DRAG_START_DISTANCE = 4;
-const JUMP_LIST_HEIGHT = 360;
 // The menus are overlays too, each with its own prop.
 const isJumper = () => Boolean(props()?.overlay) && !props()?.sortMenu && !props()?.agentMenu && !props()?.newMenu;
 const SECTION = { 4: "Needs you", 3: "Done", 2: "Working", 1: "Idle" };
@@ -79,7 +79,7 @@ export default class Agents extends View {
     // Each agent's last state and when it changed (ms), kept across restarts.
     try { this.changed = JSON.parse(localStorage.getItem("changed") ?? "{}"); } catch { this.changed = {}; }
     if (!this.changed || typeof this.changed !== "object" || Array.isArray(this.changed)) this.changed = {};
-    if (isJumper()) return this.initJumper(cx);
+    if (isJumper()) return initJumper(this, cx, kidStatus, needsUser);
     // Colors written but not yet echoed back as labels, by terminal address.
     this.pendingColors = new Map();
     this.listScroll = ScrollHandle.new();
@@ -91,22 +91,6 @@ export default class Agents extends View {
     if (!Array.isArray(this.pendingPins)) this.pendingPins = [];
     if (!this.pendingPins.length) localStorage.removeItem("pins");
     this.migratingPins = new Set();
-  }
-
-  initJumper(cx) {
-    this.filter = "";
-    this.at = null;
-    this.scroll = 0;
-    this.handle = cx.focus_handle();
-    this.input = InputState.new({ placeholder: "Go to an agent\u2026" });
-    this.input.on("change", (_e, cx) => {
-      this.filter = this.input.value();
-      this.at = 0;
-      cx.notify();
-    });
-    this.input.on("submit", () => this.jump(this.jumpRows(terminals())[this.at]));
-    this.input.focus();
-    cx.timer.after(600, () => this.input.focus());
   }
 
   // Hides the tab bar while the shown tab holds a pinned agent (a coordinator), and shows it otherwise.
@@ -216,115 +200,16 @@ export default class Agents extends View {
       .when(Boolean(inbox), (el) => el.child(inbox));
   }
 
-  // The jumper's rows: top-level agents in the list's order, matching the typed filter.
   jumpRows(all) {
-    this.listed = new Map(agentsWithWaitingAsIdle(agents(), all).map((a) => [a.address, a.status]));
-    const { list, nested } = this.ordered(all, false);
-    const top = list.filter((a) => !nested.has(a.address));
-    const names = this.names(top);
-    const filter = this.filter.toLowerCase();
-    return top
-      .map((a) => ({ a, name: names.get(a.address) }))
-      .filter((r) => !filter || `${r.name} ${r.a.space_name ?? ""}`.toLowerCase().includes(filter));
+    return jumpRowsFor(this, all, kidStatus, needsUser);
   }
 
   jump(r) {
-    if (!r) return;
-    closeOverlay(props().overlay);
-    run("pane.focus", { pane: r.a.pane });
+    return jumpTo(this, r);
   }
 
-  // The agent jumper: type to filter, \u2191/\u2193 and Enter to go, Esc to leave.
   jumper(t) {
-    const all = terminals();
-    const rows = this.jumpRows(all);
-    this.labelsOf = new Map(all.map((x) => [x.address, x.labels ?? {}]));
-    // Opens on where you are.
-    if (this.at === null) this.at = Math.max(0, rows.findIndex((r) => r.a.focused));
-    this.at = Math.max(0, Math.min(this.at, rows.length - 1));
-    // Rows sit at fixed offsets, and the list scrolls only as far as it takes
-    // to keep the selected row in view.
-    const total = rows.length * JUMP_ROW_HEIGHT;
-    const height = Math.min(JUMP_LIST_HEIGHT, this.listHeight ?? JUMP_LIST_HEIGHT);
-    const scrolls = total > height;
-    const maxScroll = Math.max(0, total - height);
-    this.scroll = Math.max(0, Math.min(this.scroll, maxScroll));
-    const selectedTop = this.at * JUMP_ROW_HEIGHT;
-    if (selectedTop < this.scroll) this.scroll = selectedTop;
-    if (selectedTop + JUMP_ROW_HEIGHT > this.scroll + height) this.scroll = selectedTop + JUMP_ROW_HEIGHT - height;
-    const inView = (i) => !scrolls || ((i + 1) * JUMP_ROW_HEIGHT > this.scroll && i * JUMP_ROW_HEIGHT < this.scroll + height);
-
-    const row = (r, i) => {
-      const { a, name } = r;
-      const selected = i === this.at;
-      const nameColor = a.focused || needsUser(a.status, this.labelsOf.get(a.address)) ? t.foreground : t.muted;
-      const machine = a.address.includes("/") ? a.address.split("/")[0] : null;
-      const color = palette(t)[indexOf(this.labelsOf.get(a.address)?.[LABEL])];
-      return h_flex()
-        .id(`jump-${a.address}`)
-        .px(8)
-        .h(JUMP_ROW_HEIGHT)
-        .flex_none()
-        .rounded(8)
-        .items_center()
-        .gap(9)
-        .when(a.focused && !selected, (el) => el.bg(t.selected))
-        .when(selected, (el) => el.bg(t.hover))
-        .cursor_pointer()
-        .hover((s) => s.bg(t.hover))
-        .on_click(() => this.jump(r))
-        .when(scrolls, (el) => el.absolute().left(0).right(0).top(i * JUMP_ROW_HEIGHT - this.scroll))
-        .child(spaceTile(t, { id: a.space, name: a.space_name, color }))
-        .child(this.nameCell(t, a.address, name, nameColor))
-        .when(Boolean(machine), (el) => el.child(div().text_size(10).text_color(t.dim).child(machine)))
-        .child(this.status(t, a));
-    };
-
-    return v_flex()
-      .id("jumper")
-      .track_focus(this.handle)
-      .w_full()
-      .min_h(0)
-      .p(18)
-      .gap(10)
-      .bg(t.popover)
-      .text_size(13)
-      .on_key_down((e, cx) => {
-        if (e.key === "escape") return closeOverlay(props().overlay);
-        if (!rows.length) return;
-        if (e.key === "down") this.at = (this.at + 1) % rows.length;
-        else if (e.key === "up") this.at = (this.at + rows.length - 1) % rows.length;
-        else return;
-        cx.stop_propagation();
-        cx.notify();
-      })
-      .child(h_flex().items_center()
-        .child(div().flex_1().text_size(15).font_semibold().text_color(t.foreground).child("Go to an agent"))
-        .child(div().id("jumper-esc").px(6).py(2).rounded(5).text_size(11).text_color(t.dim).cursor_pointer()
-          .hover((s) => s.bg(t.hover).text_color(t.foreground))
-          .on_click(() => closeOverlay(props().overlay))
-          .child("Esc")))
-      .child(h_flex().h(36).flex_none().px(10).gap(8).items_center().rounded(9).border_1().border_color(t.accent).bg(t.background)
-        .child(svg("mods/workspace-chrome/search.svg").size(15).text_color(t.dim))
-        .child(Input.new(this.input).flex_1().h_full().text_size(12.8).text_color(t.foreground)))
-      .child(rows.length === 0
-        ? div().px(8).py(6).mb(6).text_size(12).text_color(t.dim).child(this.filter ? "No agent matches." : "No agents yet.")
-        : v_flex()
-          .id("jump-list")
-          .on_size_change((size, cx) => {
-            this.listHeight = size.height / settings().zoom;
-            cx.notify();
-          })
-          .h(Math.min(JUMP_LIST_HEIGHT, total))
-          .min_h(0)
-          .mb(6)
-          .when(scrolls, (el) => el.relative().overflow_hidden().on_scroll_wheel((e, cx) => {
-            this.scroll = Math.max(0, Math.min(this.scroll - e.delta.y, maxScroll));
-            // The selection follows the wheel, so the next frame doesn't scroll back to it.
-            this.at = Math.max(Math.ceil(this.scroll / JUMP_ROW_HEIGHT), Math.min(this.at, Math.floor((this.scroll + height) / JUMP_ROW_HEIGHT) - 1));
-            cx.notify();
-          }))
-          .children(rows.map((r, i) => (inView(i) ? row(r, i) : null)).filter(Boolean)));
+    return renderJumper(this, t, { kidStatus, needsUser, zoom: () => settings().zoom });
   }
 
   // The inbox counts, drawn right after an agent's name; null when nothing waits.
@@ -448,14 +333,7 @@ export default class Agents extends View {
 
   // Live sub-agents of `addr`, depth first, each with the tree lines in front of it.
   tree(all, addr, lead = []) {
-    const kids = all.filter((k) => k.parent === addr && k.state === "live");
-    return kids.flatMap((k, i) => {
-      const last = i === kids.length - 1;
-      return [
-        { t: k, lines: [...lead, last ? "└" : "├"] },
-        ...this.tree(all, k.address, [...lead, last ? "" : "│"]),
-      ];
-    });
+    return buildTree(all, addr, lead);
   }
 
   subRow(t, s, shown, compact) {

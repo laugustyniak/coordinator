@@ -60,6 +60,9 @@ class AgentCache:
             listed.get("name"),
         )
 
+    def invalidate(self) -> None:
+        self._entries.clear()
+
     def load(self, now: float | None = None) -> list[dict]:
         now = time.time() if now is None else now
         listed = fleet.listed_terminals()

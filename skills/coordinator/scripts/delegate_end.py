@@ -290,7 +290,7 @@ def resume(herd: fleet.Fleet, domain: str, name: str) -> int:
     delegate_flags = [str(arg) for arg in effective["delegate_claude_args"]]
     program = [fleet.CLAUDE, "--resume", record["session"], *model_flags, *effort_flags,
                *delegate_flags, "--name", tab_label]
-    labels = {"fleet.domain": domain, "fleet.task": task}
+    labels = {"fleet.domain": domain, "fleet.task": task, "fleet.parent": coordinator["address"]}
     if saved_model:
         labels["fleet.model"] = saved_model
     if saved_effort:
