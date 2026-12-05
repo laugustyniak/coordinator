@@ -56,6 +56,7 @@ import time
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import config  # noqa: E402
 import fleet  # noqa: E402
 import inbox_state  # noqa: E402
 from fleet import CheckError, run  # noqa: E402
@@ -189,12 +190,17 @@ def start_in(address: str, domain: str, cwd: str, label: str) -> None:
     """Start a new coordinator session in `cwd`, in a terminal at a shell prompt or one whose agent has exited."""
     terminal = json.loads(run(["hc", "get", address, "--json"]))
     program = [fleet.CLAUDE, "--name", label, f"/coordinator {domain}"]
+    effective = config.effective_config(domain)
+    herdr_cfg = effective["herdr"]
+    pinned = PINNED if herdr_cfg["pin_coordinator"] else {}
     if terminal.get("state") == "live":
         at_a_shell = (listed(address) or {}).get("agent") in SHELLS
         if not at_a_shell:
             raise Refused(f"terminal {address} is not at a shell prompt, so a command typed there would go to its program")
-        run(["hc", "label", address, "fleet.role=coordinator", f"fleet.domain={domain}", *(f"{k}={v}" for k, v in PINNED.items())])
+        run(["hc", "label", address, "fleet.role=coordinator", f"fleet.domain={domain}", *(f"{k}={v}" for k, v in pinned.items())])
         send_bare_text(address, f"cd {shlex.quote(cwd)} && {shlex.join(program)}")
+        if herdr_cfg["split_inbox"]:
+            open_inbox_panel(address, split_inbox=herdr_cfg["split_inbox"], inbox_mode=effective["inbox"])
         report_started(address, domain)
         return
     labels = terminal.get("labels") or {}
@@ -203,21 +209,26 @@ def start_in(address: str, domain: str, cwd: str, label: str) -> None:
     carried = {key: labels[key] for key in ("inbox.panel",) if key in labels}
     started = fleet.launch(
         name=None, cwd=cwd, tab_label=label, space=labels["herdr.space"], tab=labels.get("herdr.tab"),
-        labels={"fleet.role": "coordinator", "fleet.domain": domain, **PINNED, **carried},
+        labels={"fleet.role": "coordinator", "fleet.domain": domain, **pinned, **carried},
         program=program, parent=None,
     )
     run(["hc", "rm", address])
-    open_inbox_panel(started["address"])
+    if herdr_cfg["split_inbox"]:
+        open_inbox_panel(started["address"], split_inbox=herdr_cfg["split_inbox"], inbox_mode=effective["inbox"])
     report_started(started["address"], domain)
 
 
-def open_inbox_panel(address: str) -> None:
-    """Open the inbox mod's pane to the right of the terminal, unless it has one or the inbox is not installed.
+def open_inbox_panel(address: str, *, split_inbox: bool | None = None, inbox_mode: str | None = None) -> None:
+    """Open the inbox mod's pane to the right of the terminal, unless disabled, already open, or inbox is absent.
 
     The inbox finds an open panel by the terminal's inbox.panel label, which
     holds the panel's pane id.
     """
     try:
+        enabled = config.CONFIG["herdr"]["split_inbox"] if split_inbox is None else split_inbox
+        mode = config.CONFIG["inbox"] if inbox_mode is None else inbox_mode
+        if not enabled or mode == "off":
+            return
         if inbox_state.inbox_store() is None:
             return
         terminal = fleet.terminal_or_none(address) or {}
@@ -308,12 +319,16 @@ def main() -> int:
             space = args.space or (own or {}).get("space")
             if not space:
                 raise CheckError("pass --space <space id> from `herdr-app ls`; this terminal has no herdr.space label")
+            effective = config.effective_config(domain)
+            herdr_cfg = effective["herdr"]
+            pinned = PINNED if herdr_cfg["pin_coordinator"] else {}
             terminal = fleet.launch(
                 name=None, cwd=cwd, tab_label=label,
-                space=space, labels={"fleet.role": "coordinator", "fleet.domain": domain, **PINNED},
+                space=space, labels={"fleet.role": "coordinator", "fleet.domain": domain, **pinned},
                 program=[fleet.CLAUDE, "--name", label, f"/coordinator {domain}"], parent=None,
             )
-            open_inbox_panel(terminal["address"])
+            if herdr_cfg["split_inbox"]:
+                open_inbox_panel(terminal["address"], split_inbox=herdr_cfg["split_inbox"], inbox_mode=effective["inbox"])
             report_started(terminal["address"], domain)
             return 0
 

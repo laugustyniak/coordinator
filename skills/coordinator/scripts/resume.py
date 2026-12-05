@@ -29,6 +29,7 @@ from pathlib import Path
 from typing import Callable
 
 import backlog
+import config
 import fleet
 from watch_lock import watcher_running
 
@@ -37,6 +38,7 @@ CUT_AT_CHARS = 30_000
 MOST_ASKS_LISTED = 15
 MOST_DELEGATES_LISTED = 20
 LINE_CHARS = 240
+MAX_INSTRUCTIONS_CHARS = 4_000
 
 
 def warnings_about_the_files(notes: backlog.Notes) -> list[str]:
@@ -115,9 +117,26 @@ def watcher_line(domain: str) -> str:
             f"{Path(fleet.SCRIPTS).parent / 'fleet.md'} says.")
 
 
+def active_setup_block(domain: str) -> str:
+    effective = config.effective_config(domain)
+    summary = (
+        f"Setup: runtime={effective['runtime']} · cap={effective['max_working_delegates']} "
+        f"· asks={effective['max_asks']} · worktrees={effective['worktree_template']} "
+        f"· github={effective['github']} · inbox={effective['inbox']}"
+    )
+    instr_path, instr_text = config.load_instructions(domain, cfg=effective)
+    if not instr_text:
+        return summary
+    if len(instr_text) > MAX_INSTRUCTIONS_CHARS:
+        excerpt = instr_text[:MAX_INSTRUCTIONS_CHARS].rstrip() + f"\n... (truncated; read full file at {instr_path})"
+    else:
+        excerpt = instr_text
+    return f"{summary}\n\nUser instructions ({instr_path}):\n{excerpt}"
+
+
 def resume_text(domain: str, status: str) -> str:
     notes = backlog.Notes(fleet.domain_files(domain))
-    text = f"{notes_to_read_again(notes)}\n\n{status}\n\n{watcher_line(domain)}"
+    text = f"{notes_to_read_again(notes)}\n\n{active_setup_block(domain)}\n\n{status}\n\n{watcher_line(domain)}"
     if len(text) > CUT_AT_CHARS:
         text = (f"WARNING  this output is {len(text):,} characters. A tool result over {CUT_AT_CHARS:,} characters "
                 f"can lose its middle, which here holds part of {notes.files.notes.name}. Read "

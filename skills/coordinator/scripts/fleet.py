@@ -33,24 +33,35 @@ import subprocess
 import time
 import uuid
 from pathlib import Path
+from assignments import overlay_assignments, validate_safe_id
 from background_tasks import still_running
 from check_error import CheckError
+from claude_transcripts import (
+    HOME,
+    SESSION_FILES,
+    TRANSCRIPT_TAIL_BYTES,
+    claude_code_version,
+    claude_transcript,
+    last_response,
+    lines_from_the_end,
+    parse_time,
+    transcript_marks,
+    transcript_of,
+)
 from config import CONFIG, CONFIG_FILE
 from notes_files import NOTES_DIR, DomainFiles, domain_files, domains_in, open_and_later, section_text, why_not_a_domain
 from terminal_fields import session_in_arguments, status_since
 
-HOME = Path.home()
 BACKLOG_DIR = NOTES_DIR
 BRIEFS_DIR = BACKLOG_DIR / "briefs"
 STATE_DIR = Path(CONFIG["state_dir"]).expanduser()
+DELEGATES_DIR = STATE_DIR / "delegates"
 ENDED_DIR = STATE_DIR / "ended"
 WATCH_DIR = STATE_DIR / "watch"
-SESSION_FILES = HOME / ".claude" / "sessions"
 SCRIPTS = str(Path(__file__).resolve().parent)
 DOMAINS_KEPT_RUNNING = set(CONFIG["keep_running"])
-IDLE_BEFORE_ENDING = dt.timedelta(hours=24)
+IDLE_BEFORE_ENDING = dt.timedelta(hours=CONFIG["idle_hours"])
 SHORT_SESSION_ID = 8
-TRANSCRIPT_TAIL_BYTES = (2_000_000, 12_000_000)
 COMMAND_TIMEOUT_SECONDS = 60
 AGENT_PROGRAM = "claude-code"
 CLAUDE = "claude"
@@ -77,10 +88,6 @@ def git(cwd: str, *args: str) -> str | None:
     except (OSError, subprocess.TimeoutExpired):
         return None
     return proc.stdout.strip() if proc.returncode == 0 else None
-
-
-def parse_time(stamp: str | None) -> dt.datetime | None:
-    return dt.datetime.fromisoformat(stamp.replace("Z", "+00:00")) if stamp else None
 
 
 def age(since: dt.datetime | None, now: dt.datetime) -> str:
@@ -124,6 +131,9 @@ def as_agent(terminal: dict) -> dict:
         domain=labels.get("fleet.domain"),
         task=labels.get("fleet.task"),
         brief=labels.get("fleet.brief"),
+        model=labels.get("fleet.model"),
+        effort=labels.get("fleet.effort"),
+        runtime="herdr",
         tab_label=(labels.get("where") or "").split(" / ", 1)[-1] if has_own_tab else "",
         space=labels.get("herdr.space"),
         tab=labels.get("herdr.tab"),
@@ -170,13 +180,13 @@ def load_agents(terminals_file: str | None = None) -> list[dict]:
     other failed lookup stops the read, so a live agent is never taken for gone.
     """
     if terminals_file:
-        return [as_agent(terminal) for terminal in json.loads(Path(terminals_file).read_text())]
+        return overlay_assignments([as_agent(terminal) for terminal in json.loads(Path(terminals_file).read_text())])
     agents = []
     for listed in listed_terminals():
         terminal = terminal_or_none(listed["address"])
         if terminal is not None and (runs_an_agent(listed) or agent_started_from_its_shell(terminal)):
             agents.append(as_agent(terminal))
-    return agents
+    return overlay_assignments(agents)
 
 
 def find_agent(agents: list[dict], target: str) -> dict | None:
@@ -408,90 +418,6 @@ def session_of(agent: dict) -> str:
     return agent.get("session") or ""
 
 
-def claude_code_version(session_id: str) -> str:
-    for path in SESSION_FILES.glob("*.json"):
-        try:
-            saved = json.loads(path.read_text())
-        except (OSError, json.JSONDecodeError):
-            continue
-        if saved.get("sessionId") == session_id:
-            return saved.get("version") or "?"
-    return "?"
-
-
-def claude_transcript(session_id: str) -> str | None:
-    paths = glob.glob(str(HOME / f".claude/projects/*/{session_id}.jsonl")) if session_id else []
-    return max(paths, key=os.path.getmtime) if paths else None
-
-
-def transcript_of(session_id: str) -> str | None:
-    return claude_transcript(session_id)
-
-
-def lines_from_the_end(path: str):
-    """The file's last lines, then a longer tail for a caller that found no match: (lines, holds the whole file)."""
-    size = os.path.getsize(path)
-    for tail in TRANSCRIPT_TAIL_BYTES:
-        with open(path, "rb") as handle:
-            handle.seek(max(0, size - tail))
-            lines = handle.read().decode("utf-8", "replace").splitlines()
-        yield lines, size <= tail
-        if size <= tail:
-            return
-
-
-def last_response(session_id: str, now: dt.datetime | None = None) -> dt.datetime | None:
-    """When the model last responded in this session, read from the end of its transcript.
-
-    A compaction writes no model response, so it does not move this time.
-    """
-    path = claude_transcript(session_id)
-    if not path:
-        return None
-    for lines, _ in lines_from_the_end(path):
-        for line in reversed(lines):
-            if '"type":"assistant"' not in line:
-                continue
-            try:
-                entry = json.loads(line)
-            except json.JSONDecodeError:
-                continue
-            message = entry.get("message") or {}
-            if not entry.get("timestamp") or not message.get("usage") or message.get("model") in (None, "<synthetic>"):
-                continue
-            when = parse_time(entry["timestamp"])
-            if now is None or when <= now:
-                return when
-    return None
-
-
-def transcript_marks(session_id: str) -> tuple[str | None, str | None]:
-    """The times of the session's last assistant entry and of a compaction after it, if there is one.
-
-    An idle compaction writes a compact_boundary entry and no assistant entry.
-    """
-    path = claude_transcript(session_id)
-    if not path:
-        return None, None
-    for lines, holds_whole_file in lines_from_the_end(path):
-        compacted = None
-        for line in reversed(lines):
-            is_boundary = '"compact_boundary"' in line
-            if not is_boundary and '"type":"assistant"' not in line:
-                continue
-            try:
-                entry = json.loads(line)
-            except json.JSONDecodeError:
-                continue
-            if entry.get("type") == "assistant" and entry.get("timestamp"):
-                return entry["timestamp"], compacted
-            if entry.get("subtype") == "compact_boundary" and compacted is None:
-                compacted = entry.get("timestamp")
-        if holds_whole_file:
-            return None, compacted
-    return None, None
-
-
 def ended_records(domain: str | None = None) -> list[dict]:
     records = []
     for path in sorted(ENDED_DIR.glob("*.json")):
@@ -508,7 +434,7 @@ def ended_records(domain: str | None = None) -> list[dict]:
 
 
 def ended_record_path(session_id: str) -> Path:
-    return ENDED_DIR / f"{session_id}.json"
+    return ENDED_DIR / f"{validate_safe_id(session_id, 'session')}.json"
 
 
 OPEN_PULL_REQUEST_NUMBERS = """query($q: String!, $cursor: String) {

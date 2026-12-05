@@ -13,12 +13,14 @@ exact command or click, and wait until they say it is done.
 
 | Tool | What it does | Needed |
 |---|---|---|
-| herdr-core (`hc`) | Runs each agent session in a terminal that stays alive | yes |
-| Herdr app | Shows every session, with delegates nested under their coordinator | yes |
-| Coordinator skills | `/coordinator` and `fleet-sweep`, from this repo | yes |
+| Coordinator skills | `/coordinator`, `/coordinator-setup` and `fleet-sweep`, from this repo | yes |
+| herdr-core (`hc`) | Runs each agent session in a terminal that stays alive | yes for `/coordinator`; `fleet-sweep` works standalone |
+| Herdr app | Shows every session, with delegates nested under their coordinator | yes for `/coordinator`; `fleet-sweep` works standalone |
 | Inbox plugin | One pane for every question, task and finding across sessions | recommended |
 | Vignette | Screenshot tool that sends drawings to and from agent sessions; macOS 14 or later | optional |
 | Coordinator layout | Herdr layout with pinned coordinators first, inbox counts and colored agent tiles | optional |
+
+After linking the skills with `install.sh`, run `/coordinator-setup` in Claude Code (or `python3 ~/src/coordinator/skills/coordinator/scripts/config_ctl.py --detect`) for guided configuration of `~/.config/coordinator/config.json` and `instructions.md`.
 
 ## 1. Check the basics
 
@@ -75,10 +77,7 @@ the skills into `~/.claude/skills` and `~/.agents/skills`, so the clone must
 stay where it is. Show them the script's output. It lists anything still
 missing.
 
-No configuration is needed to start. Ask whether they want either of these.
-If so, create `~/.config/coordinator/` and write `config.json` there with
-only the keys they chose. An unknown key makes every coordinator script
-stop, so add nothing else:
+No configuration is needed to start. Either run `/coordinator-setup` to inspect the machine and customize settings interactively, or edit them with `scripts/config_ctl.py --set <key>=<value> --dry-run` followed by `--check`. `config_ctl.py` validates every key through `config.py` so typos or unknown keys never break the scripts. Ask whether they want either of these right away:
 
 - `delegate_claude_args`: `["--autocompact", "300000"]` makes delegates
   compact their context earlier, which keeps long tasks cheaper.
@@ -88,7 +87,7 @@ stop, so add nothing else:
   of each Node process a delegate starts; a test runner's workers each get
   that limit.
 
-`config.example.json` in the clone lists every key.
+`config.example.json` in the clone lists every key, and `~/.config/coordinator/instructions.md` holds optional plain-English rules loaded on start and passed to new delegates.
 
 Then ask whether they want the watcher check, and install it only on a yes.
 A coordinator arms its fleet watcher again only when something wakes it,

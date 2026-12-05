@@ -48,9 +48,11 @@ import uuid
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import assignments  # noqa: E402
 import config  # noqa: E402
 import fleet  # noqa: E402
 import live_without_status  # noqa: E402
+import runtime  # noqa: E402
 import watch_agents  # noqa: E402
 from fleet import CheckError  # noqa: E402
 
@@ -175,7 +177,7 @@ def main() -> int:
 
     try:
         herd = fleet.Fleet()
-        domain = herd.own_domain()
+        domain = assignments.validate_safe_id(herd.own_domain(), "domain")
         coordinator = herd.coordinator_of(domain)
         cwd = os.path.realpath(os.path.expanduser(args.cwd))
         brief = os.path.realpath(os.path.expanduser(args.brief)) if args.brief else None
@@ -191,7 +193,9 @@ def main() -> int:
             raise CheckError(f"session {args.resume} is already running")
         if args.resume and not fleet.transcript_of(args.resume):
             raise CheckError(f"no transcript for session {args.resume}")
-        if not coordinator.get("space"):
+        effective = config.effective_config(domain)
+        rt = runtime.resolve_runtime(effective["runtime"])
+        if rt.name == "herdr" and not coordinator.get("space"):
             raise CheckError(f"terminal {coordinator['address']} has no herdr.space label, so the new tab has no space to open in")
 
         cap_flags = ["--resuming", args.name] if args.resume else []
@@ -205,10 +209,18 @@ def main() -> int:
             print(f"The brief lacked report headings, so they were added from brief.md's Report section to {brief}")
 
         tab_label = f"{domain} [{args.task}]"
-        first_message = None if args.resume else f"Read {brief} and do what it says."
+        instr_path, _ = config.load_instructions(domain, cfg=effective)
+        first_message = None if args.resume else (
+            f"Read {brief} and do what it says."
+            + (f" Also follow the user's instructions in {instr_path}." if instr_path else "")
+        )
         session = args.resume or str(uuid.uuid4())
         ended_record = fleet.ended_record_path(session)
-        saved = json.loads(ended_record.read_text()) if args.resume and ended_record.is_file() else {}
+        existing_assignment = assignments.find_assignment(session=session) if args.resume else None
+        if args.resume and ended_record.is_file():
+            saved = json.loads(ended_record.read_text())
+        else:
+            saved = existing_assignment or {}
         chosen_model = args.model or saved.get("model")
         chosen_effort = args.effort or saved.get("effort")
         prior = fleet.last_response(session, dt.datetime.now(dt.timezone.utc)) if args.resume else None
@@ -216,7 +228,8 @@ def main() -> int:
         effort_flags = ["--effort", chosen_effort] if chosen_effort else []
         how_it_starts = (["--resume", session, *model_flags, *effort_flags] if args.resume
                          else [*model_flags, *effort_flags, "--session-id", session, first_message])
-        program = [fleet.CLAUDE, *fleet.DELEGATE_FLAGS, "--name", tab_label, *how_it_starts]
+        delegate_flags = [str(arg) for arg in effective["delegate_claude_args"]]
+        program = [fleet.CLAUDE, *delegate_flags, "--name", tab_label, *how_it_starts]
         labels = {"fleet.domain": domain, "fleet.task": args.task}
         brief_label = brief or saved.get("brief")
         if brief_label:
@@ -225,37 +238,58 @@ def main() -> int:
             labels["fleet.model"] = chosen_model
         if chosen_effort:
             labels["fleet.effort"] = chosen_effort
-        terminal = fleet.launch(
-            name=args.name, cwd=cwd, tab_label=tab_label, space=coordinator["space"],
+        started = rt.start(
+            name=args.name, cwd=cwd, tab_label=tab_label,
             labels=labels,
-            program=config.with_delegate_env(program), parent=coordinator["address"],
+            program=config.with_delegate_env(program, env=effective["delegate_env"]),
+            coordinator=coordinator,
         )
-        if not (terminal["running"] or live_without_status.process_alive(terminal["address"])):
-            raise CheckError(f"no agent showed in terminal {terminal['address']} within {fleet.SECONDS_TO_WAIT_FOR_AGENT} "
-                             f"seconds. It shows:\n{fleet.terminal_text(terminal['address'])}\n"
-                             f"Remove a finished terminal with `hc rm {terminal['address']}` before trying again")
+        if not (started.running or live_without_status.process_alive(started.address)):
+            raise CheckError(f"no agent showed in terminal {started.address} within {fleet.SECONDS_TO_WAIT_FOR_AGENT} "
+                             f"seconds. It shows:\n{rt.read_output({'address': started.address})}\n"
+                             f"Remove a finished terminal with `hc rm {started.address}` before trying again")
+        try:
+            assignments.save_assignment({
+                "name": args.name,
+                "domain": domain,
+                "session": session,
+                "cwd": cwd,
+                "runtime": rt.name,
+                "program": fleet.CLAUDE,
+                "task": args.task,
+                "brief": brief_label,
+                "model": chosen_model,
+                "effort": chosen_effort,
+                "tab_label": tab_label,
+                "handle": started.handle,
+            })
+        except (OSError, ValueError) as error:
+            raise CheckError(
+                f"started {args.name} in terminal {started.address} (session {session}), "
+                f"but could not save assignment record: {error}"
+            ) from error
         if ended_record.exists():
             ended_record.unlink()
     except (CheckError, OSError, KeyError, ValueError, subprocess.TimeoutExpired) as error:
         print(f"delegate_start: could not start: {type(error).__name__}: {error}", file=sys.stderr)
         return 2
 
-    address = terminal["address"]
+    address = started.address
     _, branch, commit, _ = fleet.repo_of(cwd, {})
-    started = dt.datetime.now(dt.timezone.utc).strftime("%m-%d %H:%MZ")
+    started_at = dt.datetime.now(dt.timezone.utc).strftime("%m-%d %H:%MZ")
     model_and_effort = " ".join(filter(None, [chosen_model, chosen_effort]))
-    resume_tail = f"{model_and_effort + '; ' if model_and_effort else ''}resumed {started}"
+    resume_tail = f"{model_and_effort + '; ' if model_and_effort else ''}resumed {started_at}"
     print(f"started {args.name} as terminal {address}, tab \"{tab_label}\". Handle:")
     print(f"  - {args.name} | {address} | \"{tab_label}\" | {cwd} | {branch or commit or 'no repo'} | {session} | "
-          + (resume_tail if args.resume else f"{model_and_effort}; started {started}; brief {brief}"))
-    if not terminal["running"]:
+          + (resume_tail if args.resume else f"{model_and_effort}; started {started_at}; brief {brief}"))
+    if not started.running:
         print(live_without_status.note(address))
     if args.resume:
         print(f"Nothing was sent. Send it the work with:\n"
               f"  {fleet.SCRIPTS}/delegate_cap.py --to {args.name} --send \"<what arrived>\"")
-    if not terminal["tab_named"]:
+    if not started.tab_named and started.labels.get("herdr.tab"):
         print(f"The app did not name the tab. Name it with: herdr-app do tab.rename "
-              f"'{json.dumps(dict(id=terminal['labels']['herdr.tab'], name=tab_label))}'")
+              f"'{json.dumps(dict(id=started.labels['herdr.tab'], name=tab_label))}'")
     return 0
 
 

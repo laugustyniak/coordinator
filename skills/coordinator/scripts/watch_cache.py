@@ -88,7 +88,7 @@ class AgentCache:
         for stale in list(self._entries):
             if stale not in seen_addresses:
                 del self._entries[stale]
-        return agents
+        return fleet.overlay_assignments(agents)
 
 
 def cached_open_pr_numbers(slug: str, ttl: float = PR_CACHE_TTL_SECONDS, now: float | None = None) -> list[int]:

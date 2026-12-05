@@ -201,7 +201,7 @@ def saved_inbox_reader():
     return read
 
 
-def agent_snapshot(names, agents, seen, clock, ended=(), saved_inbox=None):
+def agent_snapshot(names, agents, seen, clock, ended=(), saved_inbox=None, inbox_enabled=True):
     saved_inbox = saved_inbox or saved_inbox_reader()
     by_name = named(agents)
     watched_cwds = [by_name[name].get("cwd") for name in names if name in by_name]
@@ -225,7 +225,9 @@ def agent_snapshot(names, agents, seen, clock, ended=(), saved_inbox=None):
         if status is not None and status not in SETTLED and not still_running:
             mtime = was.get("report_mtime", mtime)
         report_written_with_tasks_running = bool(still_running) and mtime != was.get("report_mtime")
-        if turn_ended or "findings" not in was or report_written_with_tasks_running:
+        if not inbox_enabled:
+            findings = None
+        elif turn_ended or "findings" not in was or report_written_with_tasks_running:
             inbox = saved_inbox()
             findings = len(inbox_state.open_findings(inbox.get(a["session"]))) if inbox is not None else was.get("findings")
         else:
@@ -239,8 +241,8 @@ def agent_snapshot(names, agents, seen, clock, ended=(), saved_inbox=None):
             "present": True,
             "status": status,
             "turns": a["turn"],
-            "asks": a["inbox_asks"],
-            "inbox": f"{a['inbox_asks']} · {a['inbox_status']}",
+            "asks": a["inbox_asks"] if inbox_enabled else 0,
+            "inbox": f"{a['inbox_asks']} · {a['inbox_status']}" if inbox_enabled else "",
             "report": path,
             "report_beside_brief": bool(brief) and path == report_beside(brief),
             "report_mtime": mtime,

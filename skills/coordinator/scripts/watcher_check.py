@@ -37,6 +37,7 @@ from __future__ import annotations
 import argparse
 import datetime as dt
 import json
+import shutil
 import subprocess
 import sys
 import time
@@ -44,6 +45,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import backlog  # noqa: E402
+import config  # noqa: E402
 import fleet  # noqa: E402
 from fleet import CheckError  # noqa: E402
 from watch_lock import watcher_running  # noqa: E402
@@ -88,8 +90,10 @@ def checked(herd: fleet.Fleet, domain: str, sent: dict, open_by_repo: dict, send
     """One domain's log entry, after sending its coordinator the line when that is due."""
     watched = watcher_running(fleet.WATCH_DIR / f"{domain}.json") is not None
     coordinator = herd.coordinator_of(domain)
+    eff = config.effective_config(domain)
+    github_off = eff["github"] == "off" or (eff["github"] == "auto" and shutil.which("gh") is None)
     delegates = [m["agent"].get("name") or m["agent"]["address"] for m in herd.members_of(domain) if m["by_label"]]
-    pull_requests = [] if delegates or watched else open_pull_requests_named(herd, domain, open_by_repo)
+    pull_requests = [] if delegates or watched or github_off else open_pull_requests_named(herd, domain, open_by_repo)
     has_work = bool(delegates or pull_requests)
     if watched:
         if sent.pop(domain, None) is not None:

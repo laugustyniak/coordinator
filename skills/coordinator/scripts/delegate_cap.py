@@ -38,11 +38,13 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import config  # noqa: E402
 import fleet  # noqa: E402
+import runtime  # noqa: E402
 from background_tasks import is_working  # noqa: E402
 from fleet import CheckError  # noqa: E402
 
-CAP = 3
+CAP = config.CONFIG["max_working_delegates"]
 SECONDS_TO_WAIT_FOR_A_SEND = 120
 LOG = fleet.STATE_DIR / "cap-checks.jsonl"
 
@@ -62,29 +64,25 @@ def record(entry: dict) -> None:
         pass
 
 
-def sent(to: str, text: str, entry: dict) -> int:
-    """Send the allowed message with `hc send`, print what it printed, and log whether it arrived."""
-    try:
-        send = subprocess.run(["hc", "send", "--json", "--", to, text], capture_output=True, text=True,
-                              timeout=SECONDS_TO_WAIT_FOR_A_SEND)
-    except (OSError, subprocess.TimeoutExpired) as error:
-        print(f"delegate_cap: NOT SENT, hc send {to}: {error}", file=sys.stderr)
-        record(dict(entry, decision="allowed", sent=False))
-        return 2
-    print((send.stdout or send.stderr).strip())
-    record(dict(entry, decision="allowed", sent=send.returncode == 0))
-    if send.returncode != 0:
-        print(f"delegate_cap: NOT SENT, hc send {to} exited with {send.returncode}", file=sys.stderr)
+def sent(to: dict, text: str, entry: dict, rt: runtime.Runtime) -> int:
+    """Send the allowed message through the runtime, print what it printed, and log whether it arrived."""
+    result = rt.follow_up(to, text, timeout=SECONDS_TO_WAIT_FOR_A_SEND)
+    if result.raw:
+        print(result.raw)
+    accepted = result.status == "accepted"
+    record(dict(entry, decision="allowed", sent=accepted))
+    if not accepted:
+        print(f"delegate_cap: NOT SENT, {result.detail}", file=sys.stderr)
         return 2
     return 0
 
 
-def allowed(entry: dict, to: dict | None, text: str | None) -> int:
+def allowed(entry: dict, to: dict | None, text: str | None, rt: runtime.Runtime) -> int:
     """Log an allowed step, sending the text first when there is one."""
     if text is None:
         record(dict(entry, decision="allowed"))
         return 0
-    return sent(to["address"], text, entry)
+    return sent(to, text, entry, rt)
 
 
 def main() -> int:
@@ -104,10 +102,16 @@ def main() -> int:
         herd = fleet.Fleet(args.terminals)
         domain = args.domain or herd.own_domain()
         coordinator = f"coordinator-{domain}"
+        eff = config.effective_config(domain)
+        cap_limit = eff["max_working_delegates"]
         members = herd.members_of(domain)
-        target = fleet.find_agent(herd.agents, args.to) if args.to else None
+        target = (
+            (fleet.find_agent([m["agent"] for m in members], args.to) or fleet.find_agent(herd.agents, args.to))
+            if args.to else None
+        )
         if args.to and target is None:
             raise CheckError(f"no live agent named {args.to} in hc ls")
+        rt = runtime.resolve_runtime((target or {}).get("runtime") or eff["runtime"])
     except (CheckError, OSError, KeyError, json.JSONDecodeError) as error:
         print(f"delegate_cap: {error}", file=sys.stderr)
         return 2
@@ -120,16 +124,16 @@ def main() -> int:
     entry = dict(coordinator=coordinator, to=args.to, working=count)
     target_is_working = target is not None and any(member["agent"] is target for member in working)
     if target_is_working:
-        print(f"ALLOWED  {coordinator}: {count} of {CAP} working; {args.to} is already one of them")
-        return allowed(entry, target, args.send)
-    if count >= CAP:
+        print(f"ALLOWED  {coordinator}: {count} of {cap_limit} working; {args.to} is already one of them")
+        return allowed(entry, target, args.send, rt)
+    if count >= cap_limit:
         step = f"sending {args.to} work" if args.to else "starting a delegate"
         not_sent = " NOT SENT." if args.send is not None else ""
-        print(f"REFUSED  {coordinator}: {count} of {CAP} working;{not_sent} queue {step} in Open until one settles")
+        print(f"REFUSED  {coordinator}: {count} of {cap_limit} working;{not_sent} queue {step} in Open until one settles")
         record(dict(entry, decision="refused: cap"))
         return 1
-    print(f"ALLOWED  {coordinator}: {count} of {CAP} working")
-    return allowed(dict(entry, resuming=args.resuming) if args.resuming else entry, target, args.send)
+    print(f"ALLOWED  {coordinator}: {count} of {cap_limit} working")
+    return allowed(dict(entry, resuming=args.resuming) if args.resuming else entry, target, args.send, rt)
 
 
 if __name__ == "__main__":

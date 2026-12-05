@@ -132,10 +132,14 @@ asks about the rest. The agent asks at install whether to keep the check.
 
 ## Configure
 
-Every setting has a default, so you can skip this at first. To change one,
-copy `config.example.json` to `~/.config/coordinator/config.json`, delete
-the keys you don't need, and edit the rest. Its values are examples, not the
-defaults. `COORDINATOR_CONFIG` can name another file.
+Every setting has a default, so you can skip this at first. To customize
+settings interactively, run `/coordinator-setup` in Claude Code or inspect and
+update settings from a terminal with `scripts/config_ctl.py` (`--detect`,
+`--show`, `--set`, `--check`). By hand, copy `config.example.json` to
+`~/.config/coordinator/config.json`, delete the keys you don't need, and edit
+the rest; `~/.config/coordinator/instructions.md` holds optional plain-English
+rules loaded at start and passed to new delegates. `COORDINATOR_CONFIG` can name
+another config file. Supports `profiles` and per-domain overrides (`domains`).
 
 | Key | What it sets | Default |
 |---|---|---|
@@ -190,6 +194,7 @@ Each script's `--help` covers it in full.
 | `backlog_check.py` | prints the size of a domain's notes and the local paths in them that no longer exist, lists what a trim dropped that it must put back, and cuts Done |
 | `delegate_end.py` | ends a quiet delegate, and resumes it later |
 | `coordinator_restart.py` | starts, restarts and stops coordinators |
+| `config_ctl.py` | detects tools, validates `config.json`, previews and applies overrides safely |
 | `watcher_check.py` | run by a scheduler, tells each coordinator with work and no fleet watcher to arm one; SETUP.md has examples |
 | `sweep.py` (fleet-sweep) | reports leftovers and removes the safe ones |
 

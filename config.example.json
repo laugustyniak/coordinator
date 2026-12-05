@@ -1,6 +1,18 @@
 {
   "notes_dir": "~/.config/coordinator/backlogs",
   "state_dir": "~/.local/state/coordinator",
+  "runtime": "auto",
+  "herdr": {
+    "split_inbox": true,
+    "pin_coordinator": true
+  },
+  "max_working_delegates": 3,
+  "max_asks": 5,
+  "idle_hours": 24,
+  "worktree_template": "<parent>/worktrees/<repo>/<name>",
+  "github": "auto",
+  "inbox": "auto",
+  "instructions_file": null,
   "keep_running": [],
   "delegate_claude_args": ["--autocompact", "300000"],
   "delegate_env": {},
@@ -9,5 +21,8 @@
   "user_names": ["Sam"],
   "open_ask_patterns": ["waits on Sam\\b"],
   "check_for_updates": false,
-  "fast_forward_main_checkouts": false
+  "fast_forward_main_checkouts": false,
+  "profiles": {},
+  "active_profile": null,
+  "domains": {}
 }

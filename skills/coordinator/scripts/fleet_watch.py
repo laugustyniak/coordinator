@@ -4,6 +4,7 @@ import argparse
 import json
 import os
 import re
+import shutil
 import signal
 import subprocess
 import sys
@@ -24,6 +25,7 @@ STATE_SOURCE = "hc"
 RULE_SECONDS = 20
 
 sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
+import config  # noqa: E402
 import fleet  # noqa: E402
 import notes_files  # noqa: E402
 from due_steps import due_lines  # noqa: E402
@@ -178,6 +180,16 @@ def main():
         return 2
     signal.signal(signal.SIGTERM, print_stopped_and_exit)
     stop_waiting = declare_waiting()
+    config_domain = args.domain
+    if not config_domain and args.owner:
+        try:
+            owner_term = fleet.terminal_or_none(args.owner)
+            config_domain = (owner_term.get("labels") or {}).get("fleet.domain") if owner_term else None
+        except Exception:
+            config_domain = None
+    effective = config.effective_config(config_domain)
+    github_off = effective["github"] == "off" or (effective["github"] == "auto" and shutil.which("gh") is None)
+    inbox_enabled = effective["inbox"] != "off"
 
     saved = load(args.state) or {}
     agents_seen = saved.get("agents", {}) if saved.get("source") == STATE_SOURCE else {}
@@ -187,9 +199,10 @@ def main():
     domain_agents, domain_prs = set(), set()
     if args.domain:
         domain_agents = set(saved.get("watched_agents", []))
-        domain_prs = {slug_spec(spec, prs_seen) for spec in saved.get("watched_prs", [])} - {None}
-        for spec in domain_prs:
-            adopt_earlier_pr(prs_seen, spec)
+        if not github_off:
+            domain_prs = {slug_spec(spec, prs_seen) for spec in saved.get("watched_prs", [])} - {None}
+            for spec in domain_prs:
+                adopt_earlier_pr(prs_seen, spec)
     due_fired = saved.get("due_fired") if isinstance(saved.get("due_fired"), list) else []
     issues_seen = saved.get("issues") if isinstance(saved.get("issues"), dict) else {}
     later_reviewed = saved.get("later_reviewed") if isinstance(saved.get("later_reviewed"), dict) else {}
@@ -267,55 +280,65 @@ def main():
                 elif clock.awake_seconds_since(backlog_ok_at) >= BLIND_SECONDS:
                     return end(f"blind notes · the {args.domain} notes could not be read for "
                                f"{BLIND_SECONDS // 60} minutes · {backlog_failure}")
-            now_agents = agent_snapshot(watched_names(), agents, agents_seen, clock, ended)
+            now_agents = agent_snapshot(watched_names(), agents, agents_seen, clock, ended, inbox_enabled=inbox_enabled)
             events += agent_events(agents_seen, now_agents)
             agents_seen = merged(agents_seen, now_agents)
             copy_to_same_terminal(agents_seen, now_agents, agents)
 
         if time.time() >= next_pr_poll:
-            searched = {}
-            if args.domain and last_agents is not None:
-                try:
-                    named_prs, open_numbers, search_failed, backlog_text = domain_pull_requests(args.domain, last_agents)
-                except Exception:
-                    named_prs = None
-                if named_prs is not None:
-                    last_open_numbers = open_numbers
-                    searched = {**{slug: None for slug in open_numbers}, **search_failed}
-                    for spec in named_prs | domain_prs:
-                        adopt_earlier_pr(prs_seen, spec)
-                    also_given = {slug_spec(spec, prs_seen) for spec in args.pr} - {None}
-                    domain_prs = watched_pr_specs(named_prs, domain_prs, open_numbers, search_failed, prs_seen,
-                                                  backlog_text) - also_given
-            specs = watched_specs()
-            for spec in specs:
-                adopt_earlier_pr(prs_seen, spec)
-            now_prs, failed = pr_snapshot(specs)
-            failed = {**{slug: why for slug, why in searched.items() if why}, **failed}
-            owned = []
-            if args.domain and last_agents is not None:
-                try:
-                    owned, backlog_text, inbox_text = domain_watch_sources(args.domain, last_agents)
-                except Exception:
-                    owned = []
-                else:
-                    lines, issues_seen, opened_failed = opened_lines(owned, issues_seen, time.time(),
-                                                                     open_since, backlog_text, inbox_text)
-                    events += lines
-                    failed = {**opened_failed, **failed}
-            events += pr_events(prs_seen, now_prs)
-            prs_seen = merged(prs_seen, now_prs)
-            copy_to_same_pr(prs_seen, now_prs)
-            prune_state(agents_seen, prs_seen, set(watched_names()), set(specs), last_agents, last_open_numbers)
-            gh_failures = gh_failures + 1 if failed else 0
-            next_pr_poll = time.time() + pr_poll_delay(gh_failures, PR_POLL_SECONDS)
-            if args.domain:
-                lines, due_fired = due_lines(args.domain, time.strftime("%Y-%m-%d"), due_fired)
-                events += lines or []
-            for repo in dict.fromkeys([spec.rsplit("#", 1)[0] for spec in specs] + list(searched) + sorted(owned)):
-                blind = github_blind_line(repo, failed.get(repo), github_failing_since, clock, BLIND_SECONDS)
-                if blind:
-                    return end(blind)
+            if github_off:
+                specs = watched_specs()
+                prune_state(agents_seen, prs_seen, set(watched_names()), set(specs), last_agents, last_open_numbers)
+                next_pr_poll = time.time() + PR_POLL_SECONDS
+                if args.domain:
+                    lines, due_fired = due_lines(args.domain, time.strftime("%Y-%m-%d"), due_fired)
+                    events += lines or []
+            else:
+                searched = {}
+                if args.domain and last_agents is not None:
+                    try:
+                        named_prs, open_numbers, search_failed, backlog_text = domain_pull_requests(args.domain, last_agents)
+                    except Exception:
+                        named_prs = None
+                    if named_prs is not None:
+                        last_open_numbers = open_numbers
+                        searched = {**{slug: None for slug in open_numbers}, **search_failed}
+                        for spec in named_prs | domain_prs:
+                            adopt_earlier_pr(prs_seen, spec)
+                        also_given = {slug_spec(spec, prs_seen) for spec in args.pr} - {None}
+                        domain_prs = watched_pr_specs(named_prs, domain_prs, open_numbers, search_failed, prs_seen,
+                                                      backlog_text) - also_given
+                specs = watched_specs()
+                for spec in specs:
+                    adopt_earlier_pr(prs_seen, spec)
+                now_prs, failed = pr_snapshot(specs)
+                failed = {**{slug: why for slug, why in searched.items() if why}, **failed}
+                owned = []
+                if args.domain and last_agents is not None:
+                    try:
+                        owned, backlog_text, inbox_text = domain_watch_sources(
+                            args.domain, last_agents, inbox_enabled=inbox_enabled
+                        )
+                    except Exception:
+                        owned = []
+                    else:
+                        lines, issues_seen, opened_failed = opened_lines(owned, issues_seen, time.time(),
+                                                                         open_since, backlog_text, inbox_text)
+                        events += lines
+                        failed = {**opened_failed, **failed}
+                events += pr_events(prs_seen, now_prs)
+                prs_seen = merged(prs_seen, now_prs)
+                copy_to_same_pr(prs_seen, now_prs)
+                prune_state(agents_seen, prs_seen, set(watched_names()), set(specs), last_agents, last_open_numbers)
+                gh_failures = gh_failures + 1 if failed else 0
+                next_pr_poll = time.time() + pr_poll_delay(gh_failures, PR_POLL_SECONDS)
+                if args.domain:
+                    lines, due_fired = due_lines(args.domain, time.strftime("%Y-%m-%d"), due_fired)
+                    events += lines or []
+                for repo in dict.fromkeys([spec.rsplit("#", 1)[0] for spec in specs] + list(searched) + sorted(owned)):
+                    blind = github_blind_line(repo, failed.get(repo), github_failing_since, clock, BLIND_SECONDS)
+                    if blind:
+                        return end(blind)
 
         save_state(events)
 

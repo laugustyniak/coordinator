@@ -60,10 +60,12 @@ from __future__ import annotations
 import argparse
 import datetime as dt
 import json
+import shutil
 import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import config  # noqa: E402
 import fleet  # noqa: E402
 import inbox_state  # noqa: E402
 from fleet import CheckError, age, parse_time, repo_of  # noqa: E402
@@ -81,16 +83,22 @@ def collect(args: argparse.Namespace, quick: bool = False) -> dict:
     herd = fleet.Fleet(args.terminals)
     agents, backlogs = herd.agents, herd.backlogs
     domain = args.domain or herd.own_domain()
+    effective = config.effective_config(domain)
     coordinator = herd.coordinator_of(domain)
     members = herd.members_of(domain)
     live_sessions = {fleet.session_of(agent) for agent in agents}
     ended = [r for r in fleet.ended_records(domain) if r["session"] not in live_sessions]
 
     checkout = herd.checkouts
-    worked_in = set() if quick else herd.repos_worked_in(domain) | {
+    skip_github = (
+        quick
+        or effective["github"] == "off"
+        or (effective["github"] == "auto" and shutil.which("gh") is None and not args.prs)
+    )
+    worked_in = set() if skip_github else herd.repos_worked_in(domain) | {
         slug for slug in (repo_of(record["cwd"], checkout)[0] for record in ended) if slug
     }
-    slugs = set() if quick else worked_in | herd.repos_of(domain)
+    slugs = set() if skip_github else worked_in | herd.repos_of(domain)
 
     saved_prs = dict(item.split("=", 1) for item in args.prs)
     pull_requests: dict[str, list[dict]] = {}
@@ -101,7 +109,13 @@ def collect(args: argparse.Namespace, quick: bool = False) -> dict:
         else:
             pull_requests[slug] = fetch_pull_requests(slug, now)
 
-    saved_inbox = inbox_state.saved_inbox(Path(args.inbox_store) if args.inbox_store else inbox_state.inbox_store())
+    inbox_enabled = bool(args.inbox_store) or effective["inbox"] != "off"
+    if args.inbox_store:
+        saved_inbox = inbox_state.saved_inbox(Path(args.inbox_store))
+    elif not inbox_enabled:
+        saved_inbox = {}
+    else:
+        saved_inbox = inbox_state.saved_inbox(inbox_state.inbox_store())
 
     def asks_of(agent: dict, holder: str) -> list[dict]:
         session = saved_inbox.get(fleet.session_of(agent))
@@ -110,12 +124,12 @@ def collect(args: argparse.Namespace, quick: bool = False) -> dict:
             dict(holder=holder, kind=item["kind"], ask=item["ask"], count=1,
                  since=dt.datetime.fromtimestamp(item["at"] / 1000, dt.timezone.utc))
             for item in (session["ledger"]["items"] if session else [])
-        ]
-        if not session and agent["inbox_asks"]:
+        ] if inbox_enabled else []
+        if inbox_enabled and not session and agent["inbox_asks"]:
             asks.append(dict(holder=holder, kind="ask", ask=status_line, count=agent["inbox_asks"], since=None))
         if agent["status"] == "blocked":
-            asks.insert(0, dict(holder=holder, kind="dialog", ask=status_line or "read its terminal", count=1, since=None))
-        elif status_line.startswith("! "):
+            asks.insert(0, dict(holder=holder, kind="dialog", ask=(status_line if inbox_enabled else "") or "read its terminal", count=1, since=None))
+        elif inbox_enabled and status_line.startswith("! "):
             asks.insert(0, dict(holder=holder, kind="stopped", ask=status_line, count=1, since=None))
         return asks
 

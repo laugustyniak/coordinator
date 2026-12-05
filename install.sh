@@ -1,8 +1,8 @@
 #!/bin/sh
-# Links the coordinator and fleet-sweep skills into ~/.claude/skills and
-# ~/.agents/skills, then checks what they need.
+# Links the coordinator, coordinator-setup and fleet-sweep skills into
+# ~/.claude/skills and ~/.agents/skills, then checks what they need.
 #
-#   ./install.sh            link both skills
+#   ./install.sh            link all skills
 #   ./install.sh --remove   remove the links this script made
 #
 # CLAUDE_SKILLS_DIR and AGENTS_SKILLS_DIR choose other folders.
@@ -12,7 +12,7 @@ set -eu
 REPO=$(CDPATH='' cd "$(dirname "$0")" && pwd -P)
 CLAUDE_DIR=${CLAUDE_SKILLS_DIR:-$HOME/.claude/skills}
 AGENTS_DIR=${AGENTS_SKILLS_DIR:-$HOME/.agents/skills}
-SKILLS="coordinator fleet-sweep"
+SKILLS="coordinator coordinator-setup fleet-sweep"
 
 say() { printf '%s\n' "$*"; }
 
@@ -49,9 +49,9 @@ done
 
 say ""
 missing=0
-for tool in hc herdr-app claude git python3; do
+for tool in claude git python3; do
     if ! command -v "$tool" >/dev/null 2>&1; then
-        say "missing: $tool (see README.md, Requirements)"
+        say "missing required: $tool (see README.md, Requirements)"
         missing=1
     fi
 done
@@ -59,10 +59,17 @@ if command -v python3 >/dev/null 2>&1 && ! python3 -c 'import sys; sys.exit(sys.
     say "python3 is older than 3.9"
     missing=1
 fi
-command -v gh >/dev/null 2>&1 || say "not found: gh, which domains with a GitHub repo need"
 [ "$missing" = 0 ] && say "Every required tool was found."
 
+for tool in hc herdr-app; do
+    if ! command -v "$tool" >/dev/null 2>&1; then
+        say "not found (required for /coordinator sessions; fleet-sweep and config tools work without it): $tool"
+    fi
+done
+command -v gh >/dev/null 2>&1 || say "optional (for GitHub pull requests and issues): gh not found"
+command -v tmux >/dev/null 2>&1 || say "optional (discovered by config_ctl.py --detect): tmux not found"
+
 config=${COORDINATOR_CONFIG:-$HOME/.config/coordinator/config.json}
-[ -f "$config" ] || say "No config at $config, so every setting takes its default. config.example.json shows the keys."
+[ -f "$config" ] || say "No config at $config, so every setting takes its default. Run /coordinator-setup or see config.example.json."
 
 exit "$failed"
