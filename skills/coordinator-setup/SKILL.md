@@ -33,7 +33,7 @@ If a required tool is missing (`claude`, `git`, `python3`, or `hc`/`Herdr.app` w
 Skip anything already settled unless the user asked to change it. Ask concise questions about only the relevant choices:
 
 1. **Runtime and Herdr enhancements**: Keep `"auto"` (which selects `"herdr"`). Ask whether to auto-split the `inbox` side pane (`herdr.split_inbox`) and pin coordinators in the sidebar (`herdr.pin_coordinator`), and offer the Coordinator Herdr layout from `SETUP.md` if not installed yet.
-2. **Folders and limits**: Default `notes_dir` (`~/.config/coordinator/backlogs`), `worktree_template` (`<parent>/worktrees/<repo>/<name>`), `max_working_delegates` (`3`), `max_asks` (`5`), and `idle_hours` (`24`).
+2. **Folders and limits**: Default `notes_dir` (`~/.config/coordinator/backlogs`), `worktree_template` (`<parent>/worktrees/<repo>/<name>`), `max_working_delegates` (`3`), `max_global_working_delegates` (`4`), `max_asks` (`5`), and `idle_hours` (`24`).
 3. **Identity and asks check**: Ask for the first-person name or pronouns they want `user_names` to track when checking notes (`backlog_check.py`), and any recurring ask phrases (`open_ask_patterns`).
 4. **Delegate flags and integrations**: Common `delegate_claude_args` such as `["--autocompact", "300000"]`, `delegate_env`, `github` (`auto` / `on` / `off`), `inbox` (`auto` / `on` / `off`), or domain-specific overrides under `domains.<name>`.
 5. **Personal workflow rules (`instructions.md`)**: Ask if they want standing plain-English rules in `~/.config/coordinator/instructions.md` (for example branch prefixes, Graphite / Linear / Jira habits, or test rules). Coordinator loads this file on start and resume and passes its path to new delegates.

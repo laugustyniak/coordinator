@@ -33,6 +33,7 @@ DEFAULTS = {
     "runtime": "auto",
     "herdr": {"split_inbox": True, "pin_coordinator": True},
     "max_working_delegates": 3,
+    "max_global_working_delegates": 4,
     "max_asks": 5,
     "idle_hours": 24,
     "worktree_template": "<parent>/worktrees/<repo>/<name>",
@@ -68,6 +69,7 @@ ENUM_VALUES = {
 }
 INT_RANGES = {
     "max_working_delegates": (1, 20),
+    "max_global_working_delegates": (1, 50),
     "max_asks": (1, 20),
     "idle_hours": (1, 720),
     "notes_limit_kb": (1, None),

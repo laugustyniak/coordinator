@@ -233,3 +233,29 @@ test("remote namespaces keep parents isolated by machine and reciprocal cycles r
   assert.deepEqual(visibleRoots, ["a1"]);
   assert.deepEqual(buildTree(cyclic, "a1").map((s) => s.t.address), ["a2"]);
 });
+
+test("3-level coordinator hierarchy nests child coordinators with fleet.parent and breaks coordinator cycles", () => {
+  const all = [
+    { address: "t0", state: "live", parent: null, labels: { "fleet.role": "coordinator", "fleet.domain": "meta" } },
+    { address: "t1", state: "live", parent: null, labels: { "fleet.role": "coordinator", "fleet.domain": "inbox", "fleet.parent": "t0" } },
+    { address: "t2", state: "live", parent: "t1", labels: { "fleet.domain": "inbox" } },
+    { address: "t3", state: "live", parent: null, labels: { "fleet.role": "coordinator", "fleet.domain": "release", "fleet.parent": "t0" } },
+    { address: "t4", state: "live", parent: "t3", labels: { "fleet.role": "coordinator", "fleet.domain": "release" } },
+  ];
+  // Top-level coordinator without fleet.parent stays root even if a native parent were present later.
+  assert.equal(effectiveParent(all[0], new Set(["t0", "t1"]), new Map()), null);
+  assert.deepEqual(
+    buildTree(all, "t0").map((s) => [s.t.address, s.lines]),
+    [
+      ["t1", ["├"]],
+      ["t2", ["│", "└"]],
+      ["t3", ["└"]],
+    ],
+  );
+  // Reciprocal coordinator fleet.parent cycle breaks deterministically without infinite recursion.
+  const coordCycle = [
+    { address: "c1", state: "live", parent: null, labels: { "fleet.role": "coordinator", "fleet.parent": "c2" } },
+    { address: "c2", state: "live", parent: null, labels: { "fleet.role": "coordinator", "fleet.parent": "c1" } },
+  ];
+  assert.deepEqual(buildTree(coordCycle, "c1").map((s) => s.t.address), ["c2"]);
+});

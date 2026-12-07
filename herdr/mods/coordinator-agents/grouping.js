@@ -10,11 +10,10 @@ function qualifyAddress(raw, machine) {
 
 export function effectiveParent(terminal, liveAddresses, coordinatorByDomain) {
   const labels = terminal?.labels ?? {};
-  if (labels["fleet.role"] === "coordinator") return null;
-
   const machine = machineOf(terminal?.address);
   const explicit = qualifyAddress(labels["fleet.parent"], machine);
   if (explicit && explicit !== terminal.address && liveAddresses.has(explicit)) return explicit;
+  if (labels["fleet.role"] === "coordinator") return null;
 
   const native = terminal?.parent;
   if (native && native !== terminal.address && liveAddresses.has(native)) return native;

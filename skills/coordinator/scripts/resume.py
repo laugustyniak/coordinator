@@ -121,6 +121,7 @@ def active_setup_block(domain: str) -> str:
     effective = config.effective_config(domain)
     summary = (
         f"Setup: runtime={effective['runtime']} · cap={effective['max_working_delegates']} "
+        f"· global_cap={effective['max_global_working_delegates']} "
         f"· asks={effective['max_asks']} · worktrees={effective['worktree_template']} "
         f"· github={effective['github']} · inbox={effective['inbox']}"
     )

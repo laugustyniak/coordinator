@@ -7,6 +7,7 @@
     "pin_coordinator": true
   },
   "max_working_delegates": 3,
+  "max_global_working_delegates": 4,
   "max_asks": 5,
   "idle_hours": 24,
   "worktree_template": "<parent>/worktrees/<repo>/<name>",

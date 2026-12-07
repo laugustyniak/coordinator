@@ -12,7 +12,7 @@ set -eu
 REPO=$(CDPATH='' cd "$(dirname "$0")" && pwd -P)
 CLAUDE_DIR=${CLAUDE_SKILLS_DIR:-$HOME/.claude/skills}
 AGENTS_DIR=${AGENTS_SKILLS_DIR:-$HOME/.agents/skills}
-SKILLS="coordinator coordinator-setup fleet-sweep"
+SKILLS="coordinator coordinator-setup fleet-sweep meta-coordinator"
 
 say() { printf '%s\n' "$*"; }
 
