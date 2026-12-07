@@ -49,9 +49,12 @@ leaves out.
    file, the first line of each Later item, the fleet's status, and whether
    your watcher runs. Follow each `WARNING` and `OVER` line it prints
    first. Done when you have read every open item.
-3. Label your terminal as this domain's coordinator with
-   `hc label "$HC_TERMINAL_ID" fleet.role=coordinator fleet.domain=<domain>`.
-   The fleet scripts and other coordinators find you by these labels.
+3. Claim your terminal as this domain's coordinator with
+   `scripts/coordinator_restart.py claim <domain>` (pass `--name <label>` to
+   override the title). It sets `fleet.role=coordinator`,
+   `fleet.domain=<domain>`, and `inbox.title`, and renames an unnamed Herdr
+   tab without overwriting a tab the user already named. The fleet scripts
+   and Inbox find you by these labels.
 4. Match the status table's delegates and `hc ls` against the handles in
    Open, by terminal name or session id. Sessions the user started
    themselves in the domain's checkouts show there too: report what they
