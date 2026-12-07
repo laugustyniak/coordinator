@@ -49,6 +49,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import assignments  # noqa: E402
 import config  # noqa: E402
+from coordinator_claim import claim_terminal, coordinator_labels, coordinator_name  # noqa: E402
 import fleet  # noqa: E402
 import inbox_state  # noqa: E402
 from fleet import CheckError, run  # noqa: E402
@@ -174,11 +175,6 @@ def send_bare_text(address: str, text: str) -> None:
 PINNED = {"herdr.pinned": "1"}
 
 
-def coordinator_name(domain: str) -> str:
-    """The tab and session name for a domain's coordinator: web-app becomes Web App."""
-    return " ".join(word.capitalize() for word in domain.split("-") if word)
-
-
 def valid_parent(raw: str | None) -> str | None:
     if raw is None:
         return None
@@ -196,14 +192,12 @@ def start_in(address: str, domain: str, cwd: str, label: str, parent: str | None
     program = [fleet.CLAUDE, "--name", label, f"/coordinator {domain}"]
     effective = config.effective_config(domain)
     herdr_cfg = effective["herdr"]
-    pinned = PINNED if (herdr_cfg["pin_coordinator"] and not eff_parent) else {}
-    parent_lbl = {"fleet.parent": eff_parent} if eff_parent else {}
+    lbls = coordinator_labels(domain, label, pin=herdr_cfg["pin_coordinator"], parent=eff_parent)
     if terminal.get("state") == "live":
         at_a_shell = (listed(address) or {}).get("agent") in SHELLS
         if not at_a_shell:
             raise Refused(f"terminal {address} is not at a shell prompt, so a command typed there would go to its program")
-        run(["hc", "label", address, "fleet.role=coordinator", f"fleet.domain={domain}",
-             *(f"{k}={v}" for k, v in {**pinned, **parent_lbl}.items())])
+        run(["hc", "label", address, *(f"{k}={v}" for k, v in lbls.items())])
         send_bare_text(address, f"cd {shlex.quote(cwd)} && {shlex.join(program)}")
         if herdr_cfg["split_inbox"]:
             open_inbox_panel(address, split_inbox=herdr_cfg["split_inbox"], inbox_mode=effective["inbox"])
@@ -214,7 +208,7 @@ def start_in(address: str, domain: str, cwd: str, label: str, parent: str | None
     carried = {key: labels[key] for key in ("inbox.panel", "fleet.parent") if key in labels}
     started = fleet.launch(
         name=None, cwd=cwd, tab_label=label, space=labels["herdr.space"], tab=labels.get("herdr.tab"),
-        labels={"fleet.role": "coordinator", "fleet.domain": domain, **carried, **pinned, **parent_lbl},
+        labels={**carried, **lbls},
         program=program, parent=None,
     )
     run(["hc", "rm", address])
@@ -296,13 +290,22 @@ def main() -> int:
                        help="start in this terminal, which holds only a shell")
     start.add_argument("--parent", metavar="ADDRESS",
                        help="meta-coordinator terminal address to nest under (sets fleet.parent, omits pin)")
+    claim = commands.add_parser("claim")
+    claim.add_argument("domain")
+    claim.add_argument("--name", help="explicit tab and Inbox title; preserves an already-named tab when omitted")
+    claim.add_argument("--pin", action="store_true", help="pin the terminal in Herdr unless nested under fleet.parent")
     args = parser.parse_args()
 
     try:
         if args.command != "ask":
             domain = assignments.validate_safe_id(args.domain, "domain")
-        herd = fleet.Fleet()
         own_address = os.environ.get("HC_TERMINAL_ID")
+        if args.command == "claim":
+            label = getattr(args, "name", None) or coordinator_name(domain)
+            return claim_terminal(
+                domain, own_address, label=label, explicit_name=bool(args.name), pin=bool(args.pin),
+            )
+        herd = fleet.Fleet()
         if args.command == "ask":
             running = {herd.coordinated_domain(a): a for a in herd.agents if herd.coordinated_domain(a)}
             domains = [d for d, a in running.items() if a["address"] != own_address] if args.all else args.domains
@@ -339,9 +342,7 @@ def main() -> int:
                 raise CheckError("pass --space <space id> from `herdr-app ls`; this terminal has no herdr.space label")
             effective = config.effective_config(domain)
             herdr_cfg = effective["herdr"]
-            pinned = PINNED if (herdr_cfg["pin_coordinator"] and not parent) else {}
-            labels = {"fleet.role": "coordinator", "fleet.domain": domain, **pinned,
-                      **({"fleet.parent": parent} if parent else {})}
+            labels = coordinator_labels(domain, label, pin=herdr_cfg["pin_coordinator"], parent=parent)
             terminal = fleet.launch(
                 name=None, cwd=cwd, tab_label=label,
                 space=space, labels=labels,

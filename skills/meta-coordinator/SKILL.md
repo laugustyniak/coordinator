@@ -21,9 +21,10 @@ Reuse the script directory beside `/coordinator` (`../coordinator/scripts/`, or
    domain boundary and constituent domains in `<notes_dir>/<portfolio>-notes.md`
    (using the two-file layout in `../coordinator/notes.md`: Boundary,
    Standing yes, and Open here; Later and Done in `<portfolio>-later.md`).
-2. Label and pin your terminal so Herdr and Inbox nest child fleets under you:
+2. Claim and pin your terminal so Herdr and Inbox nest child fleets under you
+   and name unnamed tabs clearly:
    ```sh
-   hc label "$HC_TERMINAL_ID" fleet.role=coordinator fleet.domain=<portfolio> herdr.pinned=1
+   scripts/coordinator_restart.py claim <portfolio> --pin
    ```
 3. Inspect existing coordinators and live agents with `hc ls` and
    `scripts/config_ctl.py --show`. Start any needed child domain coordinator
