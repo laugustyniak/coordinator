@@ -104,7 +104,13 @@ def main() -> int:
         coordinator = f"coordinator-{domain}"
         eff = config.effective_config(domain)
         cap_limit = eff["max_working_delegates"]
+        global_cap_limit = eff["max_global_working_delegates"]
         members = herd.members_of(domain)
+        member_addresses = {
+            m["agent"]["address"]
+            for d in herd.backlogs
+            for m in (members if d == domain else herd.members_of(d))
+        }
         target = (
             (fleet.find_agent([m["agent"] for m in members], args.to) or fleet.find_agent(herd.agents, args.to))
             if args.to else None
@@ -120,11 +126,18 @@ def main() -> int:
     for member in working:
         print(f"working  {described(member)}")
 
+    global_working = [
+        agent for agent in herd.agents
+        if agent.get("role") != "coordinator"
+        and (agent.get("domain") or agent["address"] in member_addresses)
+        and is_working(agent)
+    ]
     count = len(working)
-    entry = dict(coordinator=coordinator, to=args.to, working=count)
+    global_count = len(global_working)
+    entry = dict(coordinator=coordinator, to=args.to, working=count, global_working=global_count)
     target_is_working = target is not None and any(member["agent"] is target for member in working)
     if target_is_working:
-        print(f"ALLOWED  {coordinator}: {count} of {cap_limit} working; {args.to} is already one of them")
+        print(f"ALLOWED  {coordinator}: {count} of {cap_limit} working ({global_count} of {global_cap_limit} globally); {args.to} is already one of them")
         return allowed(entry, target, args.send, rt)
     if count >= cap_limit:
         step = f"sending {args.to} work" if args.to else "starting a delegate"
@@ -132,7 +145,16 @@ def main() -> int:
         print(f"REFUSED  {coordinator}: {count} of {cap_limit} working;{not_sent} queue {step} in Open until one settles")
         record(dict(entry, decision="refused: cap"))
         return 1
-    print(f"ALLOWED  {coordinator}: {count} of {cap_limit} working")
+    if global_count >= global_cap_limit:
+        step = f"sending {args.to} work" if args.to else "starting a delegate"
+        not_sent = " NOT SENT." if args.send is not None else ""
+        print(
+            f"REFUSED  {coordinator}: {global_count} of {global_cap_limit} working globally "
+            f"({count} of {cap_limit} in {domain});{not_sent} queue {step} in Open until one settles"
+        )
+        record(dict(entry, decision="refused: global_cap"))
+        return 1
+    print(f"ALLOWED  {coordinator}: {count} of {cap_limit} working ({global_count} of {global_cap_limit} globally)")
     return allowed(dict(entry, resuming=args.resuming) if args.resuming else entry, target, args.send, rt)
 
 

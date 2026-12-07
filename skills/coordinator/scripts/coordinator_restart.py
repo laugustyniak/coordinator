@@ -7,10 +7,8 @@ Start, restart and stop coordinators in the Herdr app.
   coordinator_restart.py restart <domain> --terminal <address>
                                                    replace whatever session runs in that terminal
   coordinator_restart.py stop <domain>             exit one that replied ready and leave its terminal a shell
-  coordinator_restart.py start <domain> --cwd <path> [--space <space id>] [--name <tab name>]
-                                                   start one in a new tab, for a domain that has none running
-  coordinator_restart.py start <domain> --cwd <path> --in <address>
-                                                   start one in a terminal that holds only a shell
+  coordinator_restart.py start <domain> --cwd <path> [--space <space id>] [--name <tab name>] [--parent <address>]
+                                                   start one in a new tab (pass --in <address> for a shell terminal)
 
 Run it when the user asks. A restart gives the coordinator a new Claude Code
 process, so it loads the installed Claude Code and the current skill text.
@@ -30,17 +28,10 @@ it, when the inbox is installed. One restarted in its own terminal keeps
 the panel it had.
 
 `restart` and `stop` refuse a coordinator that is working, one that has not
-replied "ready for restart", one whose notes file or second file has uncommitted
-changes, and
-one whose prompt box holds a draft. They type "/exit" as key presses and
-stop if the session is still there 40 seconds later, printing its screen: a
-dialog there, such as "Background work is running", is the user's to answer.
-
-A new coordinator is always a new session. Never resume one by name or by
-re-running a terminal's last command: an older session with the same name
-comes back holding state from before its last restart.
-
-Exit status: 0 done, 1 refused, 2 the command could not run.
+replied "ready for restart", one with uncommitted notes changes, and
+one whose prompt box holds a draft. They type "/exit" and stop if the
+session stays 40s later. Never resume a coordinator by name or re-run a last
+command. Exit: 0 done, 1 refused, 2 could not run.
 """
 
 from __future__ import annotations
@@ -188,30 +179,42 @@ def coordinator_name(domain: str) -> str:
     return " ".join(word.capitalize() for word in domain.split("-") if word)
 
 
-def start_in(address: str, domain: str, cwd: str, label: str) -> None:
+def valid_parent(raw: str | None) -> str | None:
+    if raw is None:
+        return None
+    val = raw.strip()
+    if not val or any(ch.isspace() for ch in val) or "=" in val:
+        raise CheckError(f"invalid parent terminal address: {raw!r}")
+    return val
+
+
+def start_in(address: str, domain: str, cwd: str, label: str, parent: str | None = None) -> None:
     """Start a new coordinator session in `cwd`, in a terminal at a shell prompt or one whose agent has exited."""
     terminal = json.loads(run(["hc", "get", address, "--json"]))
+    labels = terminal.get("labels") or {}
+    eff_parent = parent if parent is not None else valid_parent(labels.get("fleet.parent"))
     program = [fleet.CLAUDE, "--name", label, f"/coordinator {domain}"]
     effective = config.effective_config(domain)
     herdr_cfg = effective["herdr"]
-    pinned = PINNED if herdr_cfg["pin_coordinator"] else {}
+    pinned = PINNED if (herdr_cfg["pin_coordinator"] and not eff_parent) else {}
+    parent_lbl = {"fleet.parent": eff_parent} if eff_parent else {}
     if terminal.get("state") == "live":
         at_a_shell = (listed(address) or {}).get("agent") in SHELLS
         if not at_a_shell:
             raise Refused(f"terminal {address} is not at a shell prompt, so a command typed there would go to its program")
-        run(["hc", "label", address, "fleet.role=coordinator", f"fleet.domain={domain}", *(f"{k}={v}" for k, v in pinned.items())])
+        run(["hc", "label", address, "fleet.role=coordinator", f"fleet.domain={domain}",
+             *(f"{k}={v}" for k, v in {**pinned, **parent_lbl}.items())])
         send_bare_text(address, f"cd {shlex.quote(cwd)} && {shlex.join(program)}")
         if herdr_cfg["split_inbox"]:
             open_inbox_panel(address, split_inbox=herdr_cfg["split_inbox"], inbox_mode=effective["inbox"])
         report_started(address, domain, cwd=cwd)
         return
-    labels = terminal.get("labels") or {}
     if not labels.get("herdr.space"):
         raise CheckError(f"terminal {address} ended and has no herdr.space label, so the new session has no space to open in")
-    carried = {key: labels[key] for key in ("inbox.panel",) if key in labels}
+    carried = {key: labels[key] for key in ("inbox.panel", "fleet.parent") if key in labels}
     started = fleet.launch(
         name=None, cwd=cwd, tab_label=label, space=labels["herdr.space"], tab=labels.get("herdr.tab"),
-        labels={"fleet.role": "coordinator", "fleet.domain": domain, **pinned, **carried},
+        labels={"fleet.role": "coordinator", "fleet.domain": domain, **carried, **pinned, **parent_lbl},
         program=program, parent=None,
     )
     run(["hc", "rm", address])
@@ -291,6 +294,8 @@ def main() -> int:
     start.add_argument("--space", help="the Herdr app space id, from `herdr-app ls`; default: this terminal's space")
     start.add_argument("--in", dest="in_terminal", metavar="ADDRESS",
                        help="start in this terminal, which holds only a shell")
+    start.add_argument("--parent", metavar="ADDRESS",
+                       help="meta-coordinator terminal address to nest under (sets fleet.parent, omits pin)")
     args = parser.parse_args()
 
     try:
@@ -319,13 +324,14 @@ def main() -> int:
         if args.command == "start":
             if herd.coordinator_of(domain):
                 raise Refused(f"a coordinator for {domain} is already running")
+            parent = valid_parent(args.parent)
             cwd = os.path.realpath(os.path.expanduser(args.cwd))
             if not os.path.isdir(cwd):
                 raise CheckError(f"no folder at {cwd}")
             if args.in_terminal:
                 if fleet.find_agent(herd.agents, args.in_terminal):
                     raise Refused(f"terminal {args.in_terminal} runs an agent; use `restart {domain} --terminal`")
-                start_in(args.in_terminal, domain, cwd, label)
+                start_in(args.in_terminal, domain, cwd, label, parent=parent)
                 return 0
             own = fleet.find_agent(herd.agents, own_address or "")
             space = args.space or (own or {}).get("space")
@@ -333,10 +339,12 @@ def main() -> int:
                 raise CheckError("pass --space <space id> from `herdr-app ls`; this terminal has no herdr.space label")
             effective = config.effective_config(domain)
             herdr_cfg = effective["herdr"]
-            pinned = PINNED if herdr_cfg["pin_coordinator"] else {}
+            pinned = PINNED if (herdr_cfg["pin_coordinator"] and not parent) else {}
+            labels = {"fleet.role": "coordinator", "fleet.domain": domain, **pinned,
+                      **({"fleet.parent": parent} if parent else {})}
             terminal = fleet.launch(
                 name=None, cwd=cwd, tab_label=label,
-                space=space, labels={"fleet.role": "coordinator", "fleet.domain": domain, **pinned},
+                space=space, labels=labels,
                 program=[fleet.CLAUDE, "--name", label, f"/coordinator {domain}"], parent=None,
             )
             if herdr_cfg["split_inbox"]:

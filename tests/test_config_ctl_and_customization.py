@@ -28,6 +28,9 @@ class TestConfigValidationAndPrecedence(unittest.TestCase):
             {"delegate_claude_args": ["--bg"]},
             {"max_working_delegates": 0},
             {"max_working_delegates": 25},
+            {"max_global_working_delegates": 0},
+            {"max_global_working_delegates": 51},
+            {"domains": {"writing": {"max_global_working_delegates": 4}}},
             {"idle_hours": 0},
             {"runtime": "bogus"},
             {"github": "maybe"},
@@ -252,7 +255,7 @@ esac
         }
         res = subprocess.run([str(ROOT / "install.sh")], capture_output=True, text=True, env=env)
         self.assertEqual(res.returncode, 0, res.stdout + res.stderr)
-        for skill in ("coordinator", "coordinator-setup", "fleet-sweep"):
+        for skill in ("coordinator", "coordinator-setup", "fleet-sweep", "meta-coordinator"):
             self.assertTrue((claude_dir / skill).is_symlink())
             self.assertTrue((agents_dir / skill).is_symlink())
         self.assertIn("required for /coordinator sessions", res.stdout)

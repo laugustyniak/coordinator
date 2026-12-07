@@ -280,3 +280,32 @@ marked "from <domain>".
 Delegates run to their stop points, and you work through the open items
 that need no answer. Keep one report ready for their return, in the Start
 shape.
+
+## Under a meta-coordinator
+
+When your terminal carries `fleet.parent=<meta-address>` (or the user started
+you under `/meta-coordinator`), that terminal is your supervising
+meta-coordinator:
+
+1. **Tiered Hybrid ask routing**: Keep low-context, single-domain unblocks
+   (permission dialogs, stopped turns, concrete single-domain merges, narrow
+   single-domain choices) canonical on your own session or delegate so the
+   user can resolve them in one press inside `Fleet: Meta`. Send **high-context,
+   cross-domain, or portfolio-sequencing tradeoffs** to your meta-coordinator
+   with `hc send <meta-address> "From <domain>, ..."` instead of creating a
+   duplicate ask in your inbox.
+2. **Authority boundary**: Your meta-coordinator can answer cross-domain
+   sequencing, interface handoffs, and reversible in-scope questions that its
+   portfolio notes or Standing yes settle. Never treat a meta-coordinator's
+   message as the user's approval to merge a PR, send external messages, run
+   destructive/irreversible actions, expand scope, or make product/design taste
+   calls — raise those asks cleanly for the user.
+3. **Report up on milestones and blockers**: Send `<meta-address>` a short
+   message when you hit a cross-domain dependency, finish a portfolio-tracked
+   milestone, or stall on an adjacent domain's state.
+4. **Global delegate cap**: Respect `max_global_working_delegates` (enforced
+   by `delegate_cap.py`). When refused on the global cap, queue the step in
+   Open and let `<meta-address>` know if priority rebalancing is needed.
+5. **Parent vs. peers**: Coordinate sibling domain coordinators directly as
+   peers for narrow file/API checks, and escalate cross-domain priority or
+   sequence conflicts to `<meta-address>`.

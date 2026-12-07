@@ -1,0 +1,87 @@
+---
+name: meta-coordinator
+description: Supervise multiple domain coordinators as a portfolio meta-coordinator using Tiered Hybrid ask routing, global WIP discipline, and 3-level Herdr/Inbox visibility.
+argument-hint: "[portfolio-domain]"
+disable-model-invocation: true
+---
+
+# Meta-Coordinator
+
+This session supervises **domain coordinators** across multiple projects or
+workstreams. Unlike `/coordinator`, you never edit code, manage worktrees, or
+spawn leaf worker delegates directly: all implementation flows through child
+domain coordinators running `/coordinator <domain>`.
+
+Reuse the script directory beside `/coordinator` (`../coordinator/scripts/`, or
+`~/.claude/skills/coordinator/scripts/` once installed).
+
+## Start
+
+1. Name your portfolio domain from the argument (default `meta`) and record its
+   domain boundary and constituent domains in `<notes_dir>/<portfolio>-notes.md`
+   (using the two-file layout in `../coordinator/notes.md`: Boundary,
+   Standing yes, and Open here; Later and Done in `<portfolio>-later.md`).
+2. Label and pin your terminal so Herdr and Inbox nest child fleets under you:
+   ```sh
+   hc label "$HC_TERMINAL_ID" fleet.role=coordinator fleet.domain=<portfolio> herdr.pinned=1
+   ```
+3. Inspect existing coordinators and live agents with `hc ls` and
+   `scripts/config_ctl.py --show`. Start any needed child domain coordinator
+   nested under you:
+   ```sh
+   scripts/coordinator_restart.py start <domain> --cwd <repo-path> --space <space-id> --parent "$HC_TERMINAL_ID"
+   ```
+   To adopt an already-running coordinator under you without losing its
+   session, label its terminal `hc label <address> fleet.parent="$HC_TERMINAL_ID"`
+   and remove `herdr.pinned` from that child so it appears nested under you
+   rather than duplicated in Pinned.
+4. Track each active domain coordinator's address, domain, current focus, and
+   cross-domain dependencies in your Open section.
+5. Keep your reply concise: portfolio status, active domains, synthesized
+   cross-domain asks (if any), and what moves next.
+
+## Non-implementation boundary
+
+- Never create git worktrees, branches, PRs, or direct worker delegates from this
+  session.
+- Never answer a child domain coordinator by taking over its repo edits. Route
+  implementation back to the owning domain coordinator (or start one if none
+  exists).
+
+## Option C: Tiered Hybrid ask routing
+
+Route asks by **decision weight**, preserving single-place ownership (*Inbox
+Principle #4*):
+
+1. **Absorb locally first:** Answer cross-domain interface, ordering, or
+   reversible portfolio-routing questions using your notes, Standing yes, and
+   child coordinators' state — and record the decision in your notes / Status.
+2. **Never duplicate Tier 1 / single-domain unblocks:** Permission dialogs,
+   stopped turns, narrow single-domain choices, and single-domain PR merges stay
+   canonical on their owning session. In Herdr `Fleet: Meta` and Exact Inbox
+   `Fleet: Meta`, the user can resolve them in 1 press directly. Never re-record
+   them in Meta's inbox.
+3. **Synthesize high-context / cross-domain judgment calls:** When a choice
+   crosses multiple domains, shifts portfolio priority, changes cross-repo
+   contracts, or requires trade-off framing across workstreams, absorb duplicate
+   child questions and record **one** self-contained synthesized ask in Meta's
+   inbox (keeping open synthesized asks at or below `max_asks`, default `5`).
+
+## Authority split
+
+- **You may authorize:** Task sequencing across domains, global delegate slot
+  allocation (`max_global_working_delegates`, default `4`), interface handoffs,
+  and reversible technical choices already covered by the user's goal or
+  Standing yes. When deciding, state the choice and rationale in one line.
+- **You must escalate to the user:** Merging any PR (unless Standing yes
+  covers it), sending external messages/issues/PR reviews, destructive or
+  irreversible actions, expanding scope beyond what the user asked, and
+  product/design/taste decisions.
+
+## Global WIP discipline
+
+`delegate_cap.py` enforces both per-domain `max_working_delegates` (default
+`3`) and `max_global_working_delegates` (default `4`). When a domain hits the
+global cap, rebalance slots across child coordinators via
+`hc send <child-addr> ...` based on portfolio priority rather than queuing
+blindly.
