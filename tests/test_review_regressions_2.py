@@ -14,6 +14,7 @@ import assignments  # noqa: E402
 import config  # noqa: E402
 import delegate_end  # noqa: E402
 import fleet  # noqa: E402
+import fleet_sessions  # noqa: E402
 import watch_issues  # noqa: E402
 import watch_rules  # noqa: E402
 import watcher_check  # noqa: E402
@@ -102,7 +103,7 @@ class TestPr33FinalRegressions(unittest.TestCase):
         herd.agents = [live_agent]
         herd.coordinator_of.return_value = {"address": "t9", "space": "sp1"}
         with mock.patch.object(config, "CONFIG", config.load_config(self.sb.config_path)), \
-             mock.patch.object(fleet, "ENDED_DIR", ended_dir), \
+             mock.patch.object(fleet_sessions, "ENDED_DIR", ended_dir), \
              mock.patch.object(assignments, "CONFIG", config.load_config(self.sb.config_path)):
             rc = delegate_end.resume(herd, "demo", "d1")
         self.assertEqual(rc, 0)

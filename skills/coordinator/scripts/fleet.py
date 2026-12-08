@@ -33,7 +33,7 @@ import subprocess
 import time
 import uuid
 from pathlib import Path
-from assignments import overlay_assignments, validate_safe_id
+from assignments import overlay_assignments
 from background_tasks import still_running
 from check_error import CheckError
 from claude_transcripts import (
@@ -50,13 +50,13 @@ from claude_transcripts import (
 )
 from config import CONFIG, CONFIG_FILE
 from notes_files import NOTES_DIR, DomainFiles, domain_files, domains_in, open_and_later, section_text, why_not_a_domain
+from fleet_sessions import ENDED_DIR, ended_record_path, ended_records, session_of, session_of_process
 from terminal_fields import session_in_arguments, status_since
 
 BACKLOG_DIR = NOTES_DIR
 BRIEFS_DIR = BACKLOG_DIR / "briefs"
 STATE_DIR = Path(CONFIG["state_dir"]).expanduser()
 DELEGATES_DIR = STATE_DIR / "delegates"
-ENDED_DIR = STATE_DIR / "ended"
 WATCH_DIR = STATE_DIR / "watch"
 SCRIPTS = str(Path(__file__).resolve().parent)
 DOMAINS_KEPT_RUNNING = set(CONFIG["keep_running"])
@@ -99,14 +99,6 @@ def age(since: dt.datetime | None, now: dt.datetime) -> str:
     if minutes < 60 * 48:
         return f"{minutes / 60:.0f}h"
     return f"{minutes / 60 / 24:.0f}d"
-
-
-def session_of_process(pid: int | None) -> str:
-    """The Claude Code session a process runs now, from the file Claude Code keeps for it."""
-    try:
-        return json.loads((SESSION_FILES / f"{pid}.json").read_text()).get("sessionId") or ""
-    except (OSError, json.JSONDecodeError):
-        return ""
 
 
 def as_agent(terminal: dict) -> dict:
@@ -412,29 +404,6 @@ def end_terminal(address: str) -> None:
     except (OSError, subprocess.TimeoutExpired) as error:
         raise CheckError(f"hc kill {address}: {error}")
     run(["hc", "rm", address])
-
-
-def session_of(agent: dict) -> str:
-    return agent.get("session") or ""
-
-
-def ended_records(domain: str | None = None) -> list[dict]:
-    records = []
-    for path in sorted(ENDED_DIR.glob("*.json")):
-        try:
-            record = json.loads(path.read_text())
-        except (OSError, json.JSONDecodeError):
-            continue
-        is_whole = isinstance(record, dict) and all(
-            isinstance(record.get(key), str) and record[key] for key in ("name", "session", "domain", "cwd", "ended_at")
-        )
-        if is_whole and (domain is None or record["domain"] == domain):
-            records.append(record)
-    return records
-
-
-def ended_record_path(session_id: str) -> Path:
-    return ENDED_DIR / f"{validate_safe_id(session_id, 'session')}.json"
 
 
 OPEN_PULL_REQUEST_NUMBERS = """query($q: String!, $cursor: String) {
