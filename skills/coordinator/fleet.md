@@ -114,7 +114,9 @@ the tab and do not send again.
   errored or gone delegate, an `unknown` one whose terminal has reported no
   status for 5 minutes, a merged or closed PR, failed checks, requested
   changes, and a `--pr` that GitHub cannot find. Other events wait until 10
-  minutes after the last wake-up.
+  minutes after the last wake-up. A `review` line prints only once GitHub
+  reports the new review decision on two polls in a row, about 90 seconds
+  after the first, so a one-poll blip prints nothing.
 
   With `--domain`, `due <date> · <text>` is one of the other events. It
   means a list item in your notes' Open or Later section carries

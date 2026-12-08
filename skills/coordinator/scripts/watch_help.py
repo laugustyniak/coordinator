@@ -54,7 +54,8 @@ Other events:
                                  and · <what still runs> when a task it
                                  started still runs.
   pr <repo>#<n> checks success   checks finished and passed
-  pr <repo>#<n> review <state>   review decision changed
+  pr <repo>#<n> review <state>   review decision changed, and read again on the next
+                                 poll; a value seen on one poll alone prints nothing
   pr <repo>#<n> comments <n>     new reviews or comments from other accounts
   due <date> · <text>            with --domain: a list entry in the notes'
                                  Open or Later section carries due: <date>,

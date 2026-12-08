@@ -119,6 +119,19 @@ def pr_snapshot(prs):
     return snap, failed
 
 
+def confirm_reviews(old, new):
+    """Hold each PR's "review" at its last confirmed value until GitHub reports a different one on two polls
+    in a row. "review_polled" is the value the latest poll read; both are saved, so a restart keeps it."""
+    for spec, now in new.items():
+        was = old.get(spec)
+        now["review_polled"] = now.get("review")
+        if now["state"] == "MISSING" or not was or was["state"] == "MISSING":
+            continue
+        confirmed, polled = was["review"], now["review"]
+        if polled != confirmed and was.get("review_polled", confirmed) != polled:
+            now["review"] = confirmed
+
+
 def pr_events(old, new):
     for spec, now in new.items():
         was = old.get(spec)
