@@ -15,6 +15,7 @@ from tests.helpers import COORD_SCRIPTS, SWEEP_SCRIPTS, Sandbox, add_script_path
 add_script_paths()
 import assignments  # noqa: E402
 import config  # noqa: E402
+import fleet_sessions  # noqa: E402
 import mac_clock  # noqa: E402
 import watch_agents  # noqa: E402
 import worktree_match  # noqa: E402
@@ -155,7 +156,7 @@ class TestEndAndResumeRegressions(unittest.TestCase):
 
         # If hc read fails, end() must fail BEFORE stopping the terminal.
         with mock.patch.object(config, "CONFIG", config.load_config(self.sb.config_path)), \
-             mock.patch.object(fleet, "ENDED_DIR", ended_dir), \
+             mock.patch.object(fleet_sessions, "ENDED_DIR", ended_dir), \
              mock.patch.object(assignments, "CONFIG", config.load_config(self.sb.config_path)), \
              mock.patch.object(delegate_end, "quiet_since", return_value=old_ts), \
              mock.patch.object(fleet, "run", side_effect=fleet.CheckError("hc read timed out")), \
@@ -166,7 +167,7 @@ class TestEndAndResumeRegressions(unittest.TestCase):
         self.assertEqual(stop_calls, [])
 
         with mock.patch.object(config, "CONFIG", config.load_config(self.sb.config_path)), \
-             mock.patch.object(fleet, "ENDED_DIR", ended_dir), \
+             mock.patch.object(fleet_sessions, "ENDED_DIR", ended_dir), \
              mock.patch.object(assignments, "CONFIG", config.load_config(self.sb.config_path)), \
              mock.patch.object(delegate_end, "quiet_since", return_value=old_ts), \
              mock.patch.object(fleet, "run", return_value=long_raw), \
@@ -184,7 +185,7 @@ class TestEndAndResumeRegressions(unittest.TestCase):
         # Resume when session is already live without an assignment repairs assignment;
         # failure to save keeps ended record, retry succeeds and unlinks ended record.
         with mock.patch.object(config, "CONFIG", config.load_config(self.sb.config_path)), \
-             mock.patch.object(fleet, "ENDED_DIR", ended_dir), \
+             mock.patch.object(fleet_sessions, "ENDED_DIR", ended_dir), \
              mock.patch.object(assignments, "CONFIG", config.load_config(self.sb.config_path)), \
              mock.patch.object(assignments, "save_assignment", side_effect=OSError("disk full")):
             with self.assertRaises(fleet.CheckError) as err:
@@ -193,7 +194,7 @@ class TestEndAndResumeRegressions(unittest.TestCase):
             self.assertTrue((ended_dir / "new-sess-1111.json").is_file())
 
         with mock.patch.object(config, "CONFIG", config.load_config(self.sb.config_path)), \
-             mock.patch.object(fleet, "ENDED_DIR", ended_dir), \
+             mock.patch.object(fleet_sessions, "ENDED_DIR", ended_dir), \
              mock.patch.object(assignments, "CONFIG", config.load_config(self.sb.config_path)):
             rc2 = delegate_end.resume(herd, "demo", "d1")
         self.assertEqual(rc2, 0)

@@ -198,8 +198,8 @@ def end(herd: fleet.Fleet, domain: str, target: str, now: dt.datetime, relayed: 
     if not record["session"]:
         raise CheckError(f"no session id found for {name}, so it could not be resumed. To end it anyway, run "
                          f"`hc kill {agent['address']}`, then `hc rm {agent['address']}`")
-    fleet.ENDED_DIR.mkdir(parents=True, exist_ok=True)
     path = fleet.ended_record_path(record["session"])
+    path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(json.dumps(record, indent=1))
     try:
         rt.stop(agent)
