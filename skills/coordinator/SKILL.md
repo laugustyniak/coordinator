@@ -240,7 +240,10 @@ while fewer than that limit of yours are working; queue the rest in Open
 in order. When a slot opens, relay the user's answers first. A delegate that
 keeps working on its brief keeps its slot, so let it work.
 `scripts/delegate_cap.py` enforces this before each start and each message
-to a delegate. A working agent counts as yours when its terminal carries
+to a delegate, along with `max_global_working_delegates`, the limit across
+all domains. When the global limit refuses a step, queue it in Open and wait
+for the watcher's `slot free` line, which comes on your turn. Never poll the
+check, loop on it or schedule a recheck. A working agent counts as yours when its terminal carries
 your `fleet.domain` label, or carries none and your notes name its session
 id. Keep each handle in Open until its task finishes. While at the limit
 waiting on the user, start the next only after they clear one.
@@ -308,7 +311,9 @@ meta-coordinator:
    milestone, or stall on an adjacent domain's state.
 4. **Global delegate cap**: Respect `max_global_working_delegates` (enforced
    by `delegate_cap.py`). When refused on the global cap, queue the step in
-   Open and let `<meta-address>` know if priority rebalancing is needed.
+   Open and wait for `slot free`. Your meta-coordinator sets the order of
+   waiting domains with `slot_queue.py --order`; let it know when a queued
+   step is urgent.
 5. **Parent vs. peers**: Coordinate sibling domain coordinators directly as
    peers for narrow file/API checks, and escalate cross-domain priority or
    sequence conflicts to `<meta-address>`.

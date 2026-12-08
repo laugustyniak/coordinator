@@ -25,7 +25,13 @@ ALLOWED or REFUSED. `delegate_start.py` runs it for you. Message a
 delegate only with `delegate_cap.py --to <name> --send "<text>"`, which
 sends when the check allows it, and never with a bare `hc send`. Exit 1
 means refused and nothing was sent: queue the start or the message in
-Open, and send it when a delegate settles. Exit 2 means the check could
+Open. A refusal at your own limit lasts until one of your delegates
+settles. A refusal at the global limit, or behind other coordinators in
+line, lasts until your watcher prints `slot free`. Do not run the check
+again before then: never poll it, loop on it, sleep and retry, or schedule
+a recheck. `<scripts>/slot_queue.py` prints the line. After an allowed
+step, run the check for the next queued step at once. When you drop the
+last queued step, run `<scripts>/slot_queue.py --leave`. Exit 2 means the check could
 not run, or with `--send` that the message was allowed and `hc send` did
 not deliver it: the output says NOT SENT and why. Fix what it prints, such
 as a notes file with no `## Open` section, and run it again. When the
@@ -117,6 +123,12 @@ the tab and do not send again.
   minutes after the last wake-up. A `review` line prints only once GitHub
   reports the new review decision on two polls in a row, about 90 seconds
   after the first, so a one-poll blip prints nothing.
+
+  With `--domain`, `slot free · …` is an urgent event. It means a global
+  delegate slot is free and it is your turn: run the step you queued in
+  Open through `delegate_cap.py` within 5 minutes. A turn that runs out
+  unused moves you to the back of the line, and a second unused turn in a
+  row ends your wait. A watcher armed with a list never prints it.
 
   With `--domain`, `due <date> · <text>` is one of the other events. It
   means a list item in your notes' Open or Later section carries

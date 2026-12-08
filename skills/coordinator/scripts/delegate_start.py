@@ -198,7 +198,7 @@ def main() -> int:
         if rt.name == "herdr" and not coordinator.get("space"):
             raise CheckError(f"terminal {coordinator['address']} has no herdr.space label, so the new tab has no space to open in")
 
-        cap_flags = ["--resuming", args.name] if args.resume else []
+        cap_flags = ["--resuming", args.name] if args.resume else ["--starting", args.name]
         cap = subprocess.run([sys.executable, str(Path(__file__).with_name("delegate_cap.py")), *cap_flags],
                              capture_output=True, text=True)
         print(cap.stdout + cap.stderr, end="")
