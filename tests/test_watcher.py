@@ -180,6 +180,25 @@ class TestWatcherEvents(unittest.TestCase):
         self.assertIn("pr repo#10 review approved", evs)
         self.assertIn("pr repo#10 comments 2", evs)
 
+    def test_a_review_decision_is_reported_after_two_polls_in_a_row(self):
+        def poll(saved, review):
+            snap = {"org/repo#10": {"state": "OPEN", "checks": None, "review": review, "comments": 0}}
+            watch_prs.confirm_reviews(saved, snap)
+            return list(watch_prs.pr_events(saved, snap)), snap
+
+        saved = {"org/repo#10": {"state": "OPEN", "checks": None, "review": "APPROVED", "comments": 0}}
+        events, saved = poll(saved, "REVIEW_REQUIRED")
+        self.assertEqual(events, [])
+        events, saved = poll(saved, "APPROVED")
+        self.assertEqual(events, [])
+        events, saved = poll(saved, "CHANGES_REQUESTED")
+        self.assertEqual(events, [])
+        saved = json.loads(json.dumps(saved))
+        events, saved = poll(saved, "CHANGES_REQUESTED")
+        self.assertEqual(events, ["pr repo#10 review changes_requested"])
+        events, saved = poll(saved, "CHANGES_REQUESTED")
+        self.assertEqual(events, [])
+
     def test_mac_clock_detects_sleep(self):
         an_hour_ago = time.time() - 3600
         clk = fleet_watch.MacClock([an_hour_ago, time.monotonic() - 10, 0.0])

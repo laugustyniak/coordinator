@@ -13,6 +13,7 @@
   "worktree_template": "<parent>/worktrees/<repo>/<name>",
   "github": "auto",
   "inbox": "auto",
+  "new_prs": "all",
   "instructions_file": null,
   "keep_running": [],
   "delegate_claude_args": ["--autocompact", "300000"],

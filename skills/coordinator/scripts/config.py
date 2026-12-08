@@ -39,6 +39,7 @@ DEFAULTS = {
     "worktree_template": "<parent>/worktrees/<repo>/<name>",
     "github": "auto",
     "inbox": "auto",
+    "new_prs": "all",
     "instructions_file": None,
     "keep_running": [],
     "delegate_claude_args": [],
@@ -66,6 +67,7 @@ ENUM_VALUES = {
     "runtime": {"auto", "herdr"},
     "github": {"auto", "on", "off"},
     "inbox": {"auto", "on", "off"},
+    "new_prs": {"all", "none"},
 }
 INT_RANGES = {
     "max_working_delegates": (1, 20),
@@ -86,6 +88,7 @@ DOMAIN_OVERRIDE_KEYS = {
     "worktree_template",
     "github",
     "inbox",
+    "new_prs",
     "delegate_claude_args",
     "delegate_env",
     "instructions_file",

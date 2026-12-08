@@ -212,6 +212,24 @@ class TestWatchIssuesViewerInQuery(unittest.TestCase):
         self.assertIn("partial", failure)
 
 
+    def test_open_since_without_pulls_asks_only_for_issues(self):
+        commands: list[tuple[str, ...]] = []
+        last_page = {"hasNextPage": False, "endCursor": None}
+        issue = {"number": 7, "title": "Save fails", "url": "u7", "createdAt": "2026-12-01T12:00:00Z"}
+
+        def fake_run_json(*cmd, cwd=None):
+            commands.append(cmd)
+            issues = {"pageInfo": last_page, "nodes": [issue]}
+            return {"data": {"viewer": {"login": "me"}, "repository": {"issues": issues}}}, None
+
+        with mock.patch.object(watch_issues, "run_json", fake_run_json):
+            items, failure = watch_issues.open_since("org/app", 1_700_000_000.0, pulls=False)
+        self.assertIsNone(failure)
+        self.assertEqual([item["number"] for item in items], [7])
+        self.assertIn("withPulls=false", commands[0])
+        self.assertIn("withIssues=true", commands[0])
+
+
 class TestForeignPrDroppedFromWatch(unittest.TestCase):
     def test_pr_snapshot_records_own_and_fails_closed_when_viewer_is_null(self):
         response = {

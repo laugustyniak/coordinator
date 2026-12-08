@@ -114,7 +114,9 @@ the tab and do not send again.
   errored or gone delegate, an `unknown` one whose terminal has reported no
   status for 5 minutes, a merged or closed PR, failed checks, requested
   changes, and a `--pr` that GitHub cannot find. Other events wait until 10
-  minutes after the last wake-up.
+  minutes after the last wake-up. A `review` line prints only once GitHub
+  reports the new review decision on two polls in a row, about 90 seconds
+  after the first, so a one-poll blip prints nothing.
 
   With `--domain`, `due <date> · <text>` is one of the other events. It
   means a list item in your notes' Open or Later section carries
@@ -141,7 +143,9 @@ the tab and do not send again.
   With `--domain`, `pr <owner>/<repo>#<n> opened by <login> · <title> · <url>`
   is one of the other events too. It means someone else opened a pull request
   in a repo your domain owns. Pull requests from the GitHub account `gh` is
-  signed in as are skipped. It follows the `issue` line's rules for what
+  signed in as are skipped. Config key `new_prs` set to `none` for the domain
+  (`domains.<domain>.new_prs`) stops these lines and the GitHub query for them;
+  `issue` lines stay. It follows the `issue` line's rules for what
   counts as naming it, with a `/pull/<n>` link, and for when it prints. Tell
   the user about the pull request in one line. If they want it followed, add
   its number to your notes' Open section and arm the watcher with

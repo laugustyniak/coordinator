@@ -49,12 +49,13 @@ def epoch(stamp):
     return dt.datetime.fromisoformat(stamp.replace("Z", "+00:00")).timestamp()
 
 
-def open_since(slug, cutoff):
-    """The repo's open issues, and other accounts' open pull requests, created at or after cutoff, and why
-    GitHub did not give them. Either is None. A pull request has "opened_by", its author's login."""
+def open_since(slug, cutoff, pulls=True):
+    """The repo's open issues, and with pulls other accounts' open pull requests, created at or after cutoff,
+    and why GitHub did not give them. Either is None. A pull request has "opened_by", its author's login.
+    Without pulls the query does not ask GitHub for pull requests."""
     owner, name = slug.split("/", 1)
     found = []
-    cursors = {"issues": None, "pullRequests": None}
+    cursors = {"issues": None, **({"pullRequests": None} if pulls else {})}
     for _ in range(PAGES_PER_POLL):
         command = ["gh", "api", "graphql", "-f", f"query={OPENED_QUERY}", "-f", f"owner={owner}", "-f", f"name={name}"]
         for kind, variable in (("issues", "Issues"), ("pullRequests", "Pulls")):
