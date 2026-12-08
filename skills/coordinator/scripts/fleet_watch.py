@@ -9,6 +9,7 @@ import signal
 import subprocess
 import sys
 import time
+from functools import partial
 
 AGENT_POLL_SECONDS = 5
 PR_POLL_SECONDS = 90
@@ -190,6 +191,7 @@ def main():
     effective = config.effective_config(config_domain)
     github_off = effective["github"] == "off" or (effective["github"] == "auto" and shutil.which("gh") is None)
     inbox_enabled = effective["inbox"] != "off"
+    new_prs_enabled = effective["new_prs"] != "none"
     event_stream = HcEventStream(domain=args.domain if (args.domain and not args.agent) else None)
 
     def handle_sigterm(signum, frame):
@@ -341,7 +343,8 @@ def main():
                             owned = []
                         else:
                             lines, issues_seen, opened_failed = opened_lines(owned, issues_seen, time.time(),
-                                                                             open_since, backlog_text, inbox_text)
+                                                                             partial(open_since, pulls=new_prs_enabled),
+                                                                             backlog_text, inbox_text)
                             events += lines
                             failed = {**opened_failed, **failed}
                     confirm_reviews(prs_seen, now_prs)

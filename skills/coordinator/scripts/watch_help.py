@@ -75,7 +75,8 @@ Other events:
                                  with --domain: another GitHub account than
                                  the signed-in one opened a pull request in a
                                  repo the domain owns, and neither names it,
-                                 as for issue. Each prints once.
+                                 as for issue. Each prints once. Not printed, and not
+                                 asked of GitHub, when the domain sets new_prs to none.
 
 Lines that end the watch without an event:
 

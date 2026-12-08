@@ -35,6 +35,8 @@ class TestConfigValidationAndPrecedence(unittest.TestCase):
             {"runtime": "bogus"},
             {"github": "maybe"},
             {"inbox": "never"},
+            {"new_prs": "some"},
+            {"domains": {"writing": {"new_prs": "some"}}},
             {"worktree_template": "/tmp/no-placeholder"},
             {"herdr": {"unknown_toggle": True}},
             {"herdr": {"split_inbox": "yes"}},
@@ -47,6 +49,13 @@ class TestConfigValidationAndPrecedence(unittest.TestCase):
             p.write_text(json.dumps(payload))
             with self.assertRaises(ValueError, msg=f"expected ValueError for {payload}"):
                 config.load_config(p)
+
+    def test_a_domain_can_turn_off_new_pr_lines(self):
+        p = self.sb.root / "new_prs.json"
+        p.write_text(json.dumps({"domains": {"writing": {"new_prs": "none"}}}))
+        loaded = config.load_config(p)
+        self.assertEqual(config.effective_config("writing", base=loaded, config_path=p)["new_prs"], "none")
+        self.assertEqual(config.effective_config("other", base=loaded, config_path=p)["new_prs"], "all")
 
     def test_effective_config_precedence_and_partial_herdr_merge(self):
         p = self.sb.root / "prec.json"
