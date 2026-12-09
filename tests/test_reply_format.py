@@ -69,7 +69,7 @@ class TestSkeleton(ReplyFormatCase):
         self.assertEqual(shown.returncode, 0, shown.stdout + shown.stderr)
         self.assertEqual(shown.stdout.splitlines(), [
             "### Needs you",
-            "1. alpha: Add a review sample to the rerun?",
+            "1. alpha: question waits in its inbox (Add a review sample to the rerun).",
             "",
             "### beta · working",
             "<write this block: result, untested or next, Detail: path>",
@@ -81,6 +81,14 @@ class TestSkeleton(ReplyFormatCase):
             "- beta: working",
             "- alpha: waiting on you (1)",
         ])
+
+    def test_a_question_the_meta_coordinator_owns_keeps_its_question_mark_and_a_childs_does_not(self):
+        self.set_terminals(coordinator("t0", "portfolio", "idle", session="sess-meta"),
+                           coordinator("t1", "alpha", "idle", parent="t0", session="sess-alpha"))
+        self.set_asks(**{"sess-meta": ["Which domain goes first?"], "sess-alpha": ["Merge #42?"]})
+        needs_you = self.skeleton().stdout.split("\n\n")[0].splitlines()
+        self.assertEqual(needs_you, ["### Needs you", "1. Which domain goes first?",
+                                     "2. alpha: question waits in its inbox (Merge #42)."])
 
     def test_says_nothing_new_needs_you_and_lists_a_blocked_child_as_needing_the_user(self):
         self.set_terminals(coordinator("t0", "portfolio", "idle"), coordinator("t1", "alpha", "done", parent="t0"))
@@ -146,6 +154,23 @@ class TestReplyCheck(ReplyFormatCase):
         flagged = self.check("reply", reply).stdout
         self.assertIn('must open with "### Needs you"', flagged)
         self.assertIn('does not end with "### All domains"', flagged)
+
+    def test_a_needs_you_line_for_another_domains_question_must_not_end_in_a_question_mark(self):
+        roll_call = "\n### All domains\n- Local Setup: waiting on you (1)\n- Web: idle\n"
+        asked = self.check("reply", "### Needs you\n1. Local Setup: merge #42 now,\n   squash or merge commit?\n" + roll_call)
+        self.assertEqual(asked.returncode, 1)
+        self.assertIn('is another domain\'s ask: point to it, as in "Local Setup: question waits in its inbox."', asked.stdout)
+        pointer = self.check("reply", "### Needs you\n1. Local Setup: merge question for #42 waits in its inbox.\n" + roll_call)
+        self.assertEqual(pointer.returncode, 0, pointer.stdout)
+        own = self.check("reply", "### Needs you\n1. Which domain goes first?\n2. Release plan: ship Friday?\n" + roll_call)
+        self.assertEqual(own.returncode, 0, own.stdout)
+
+    def test_the_one_paragraph_form_finds_the_domains_from_the_domain_option(self):
+        reply = "Web is done. Levels work.\n\n1. Web: add a sample?\n"
+        self.assertEqual(self.check("reply", reply).returncode, 0)
+        named = self.sb.run_script(COORD_SCRIPTS / "reply_check.py", "reply", "--domain", "web", str(self.write_draft(reply)))
+        self.assertEqual(named.returncode, 1)
+        self.assertIn("is another domain's ask", named.stdout)
 
     def test_needs_you_items_are_numbered_in_order(self):
         reply = "### Needs you\n1. Web: one?\n3. iOS: two?\n\n### All domains\n- Web: idle\n"

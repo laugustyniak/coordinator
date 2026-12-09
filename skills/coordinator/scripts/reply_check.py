@@ -16,6 +16,11 @@ paragraph about a single domain followed by the needs-you line.
   ### <Domain> · <state>        at most three sentences; "Detail: <path>" is one
   ### All domains               one "- <domain>: <state>" line per domain, last
 
+A line under Needs you that names a child domain ("<domain>: ...") is a
+pointer to that domain's own ask and ends in a period, never "?". Only a
+question the meta-coordinator owns ends in "?". The check knows the domains
+from the All domains lines, and from --domain for the one-paragraph form.
+
 A state is working, waiting on you (n), blocked, done or idle. A domain
 block's state must match its line in All domains. The one-paragraph form
 opens "<Domain> is <state>." and then has at most three sentences.
@@ -68,6 +73,21 @@ def sentence_count(text: str) -> int:
     return count
 
 
+def plain(name: str) -> str:
+    return " ".join(re.sub(r"[^a-z0-9]+", " ", name.lower()).split())
+
+
+def question_pointers(body: str, domains: set[str]) -> list[str]:
+    """Needs-you items that name one of the domains and end in a question mark."""
+    items = [" ".join(item.split()) for item in re.split(r"(?m)^(?=\d+\. )", body) if item.strip()]
+    flagged = []
+    for item in items:
+        named = NUMBERED_ITEM.sub("", item, count=1).partition(":")[0]
+        if item.endswith("?") and plain(named) in domains:
+            flagged.append(f'"{item[:70]}" ends in "?" but is another domain\'s ask: point to it, as in "{named}: question waits in its inbox."')
+    return flagged
+
+
 def numbering_problems(body: str) -> list[str]:
     numbers = [int(n) for n in NUMBERED_ITEM.findall(body)]
     if not numbers:
@@ -77,7 +97,12 @@ def numbering_problems(body: str) -> list[str]:
     return []
 
 
-def check_skeleton(text: str, headings: list[re.Match]) -> list[str]:
+def roll_call_domains(text: str) -> set[str]:
+    return {plain(match["domain"]) for match in re.finditer(rf"(?m)^- (?P<domain>.+?): {STATE}$", text)}
+
+
+def check_skeleton(text: str, headings: list[re.Match], domains: set[str]) -> list[str]:
+    domains = domains | roll_call_domains(text)
     problems = []
     if text[:headings[0].start()].strip():
         problems.append(f'text comes before "### {NEEDS_YOU_HEADING}"')
@@ -90,7 +115,7 @@ def check_skeleton(text: str, headings: list[re.Match]) -> list[str]:
     for position, (title, body) in enumerate(blocks):
         if title == NEEDS_YOU_HEADING:
             if body != NOTHING_NEEDS_YOU:
-                problems += numbering_problems(body)
+                problems += numbering_problems(body) + question_pointers(body, domains)
         elif title == ROLL_CALL_HEADING:
             roll_call_seen = True
             if position != len(blocks) - 1:
@@ -120,7 +145,7 @@ def check_skeleton(text: str, headings: list[re.Match]) -> list[str]:
     return problems
 
 
-def check_paragraph(text: str) -> list[str]:
+def check_paragraph(text: str, domains: set[str]) -> list[str]:
     paragraphs = [p.strip() for p in re.split(r"\n\s*\n", text) if p.strip()]
     needs_you = [p for p in paragraphs if p == NOTHING_NEEDS_YOU or NUMBERED_ITEM.match(p)]
     about_domains = [p for p in paragraphs if p not in needs_you]
@@ -129,7 +154,7 @@ def check_paragraph(text: str) -> list[str]:
         problems.append(f'the reply has no needs-you line: "{NOTHING_NEEDS_YOU}" or a numbered list')
     for paragraph in needs_you:
         if paragraph != NOTHING_NEEDS_YOU:
-            problems += numbering_problems(paragraph)
+            problems += numbering_problems(paragraph) + question_pointers(paragraph, domains)
     if len(about_domains) > 1:
         problems.append("the reply has more than one paragraph about domains: use the full skeleton for two or more domains")
     for paragraph in about_domains:
@@ -139,12 +164,12 @@ def check_paragraph(text: str) -> list[str]:
     return problems
 
 
-def check_reply(text: str) -> list[str]:
+def check_reply(text: str, domains: set[str] = frozenset()) -> list[str]:
     if not text.strip():
         return ["the reply is empty"]
     problems = [f"a block is not written yet: {PLACEHOLDER}"] if PLACEHOLDER in text else []
     headings = list(HEADING.finditer(text))
-    return problems + (check_skeleton(text, headings) if headings else check_paragraph(text))
+    return problems + (check_skeleton(text, headings, domains) if headings else check_paragraph(text, domains))
 
 
 def check_report(text: str) -> list[str]:
@@ -178,13 +203,15 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("kind", choices=["reply", "report"])
     parser.add_argument("file", nargs="?", default="-", help="default: standard input")
+    parser.add_argument("--domain", action="append", default=[], metavar="NAME",
+                        help="a child domain, for a reply with no All domains lines; repeatable")
     args = parser.parse_args()
     try:
         text = sys.stdin.read() if args.file == "-" else open(args.file, encoding="utf-8").read()
     except (OSError, UnicodeDecodeError) as error:
         print(f"reply_check: {error}", file=sys.stderr)
         return 2
-    problems = check_reply(text) if args.kind == "reply" else check_report(text)
+    problems = check_reply(text, {plain(name) for name in args.domain}) if args.kind == "reply" else check_report(text)
     if problems:
         print("\n".join(f"reply_check: {problem}" for problem in problems))
         return 1

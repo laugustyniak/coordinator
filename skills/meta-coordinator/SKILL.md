@@ -48,7 +48,7 @@ changed since your last reply. Write only the sentences.
 
 ```
 ### Needs you
-1. <domain>: <the ask, as the inbox words it>
+1. <domain>: <pointer to its question, ending in a period>
 
 ### <Domain> · <state>
 <Result.> <What is untested, or what is next.> Detail: <durable path>
@@ -59,6 +59,10 @@ changed since your last reply. Write only the sentences.
 
 - Needs you comes first and is numbered, one line for each open ask.
   When none is open it reads "Nothing new needs you."
+- A child's question is a pointer, as in "Local Setup: merge question for
+  #42 waits in its inbox." Only a question you own ends in "?". The inbox
+  records a question it sees in your reply, so one that ends in "?" would
+  be answered twice.
 - A block covers one domain that changed since your last reply, in the
   helper's order. It has at most three sentences: the result, what is
   untested or next, and `Detail:` with a path that outlives the session,

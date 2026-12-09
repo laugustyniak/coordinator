@@ -8,6 +8,10 @@ every child domain with its state.
   reply_skeleton.py --sent     record that a reply went out, so the next
                                skeleton shows only what changed after it
 
+A question the meta-coordinator owns keeps its text, and may end in "?". A
+child's question is a pointer ending in a period, so the user answers it once,
+in the child's own inbox.
+
 Write only the sentences in each block, then run reply_check.py reply on the
 draft. The Reply section of the meta-coordinator skill says what each block
 holds.
@@ -103,7 +107,7 @@ def collect(args: argparse.Namespace) -> dict:
     else:
         saved_inbox = inbox_state.saved_inbox(inbox_state.inbox_store())
 
-    needs_you = [f"{portfolio}: {ask}" for ask in asks_of(meta, saved_inbox)]
+    needs_you = asks_of(meta, saved_inbox)
     children = []
     for domain in portfolio_order(list(child_coordinators), open_section_of(portfolio)):
         coordinator = child_coordinators[domain]
@@ -115,7 +119,7 @@ def collect(args: argparse.Namespace) -> dict:
         asks = [ask for agent in agents for ask in asks_of(agent, saved_inbox)]
         needs_you += [f"{domain}: blocked, read terminal {agent['address']}"
                       for agent in agents if agent["status"] in NEEDS_A_LOOK]
-        needs_you += [f"{domain}: {ask}" for ask in asks]
+        needs_you += [f"{domain}: question waits in its inbox ({ask.replace('?', '').rstrip('. ')})." for ask in asks]
         since = [agent["status_since"].timestamp() for agent in agents if agent.get("status_since")]
         children.append(dict(domain=domain, state=state_of(agents, len(asks)), changed_at=max(since, default=0)))
     return dict(portfolio=portfolio, needs_you=needs_you, children=children)
