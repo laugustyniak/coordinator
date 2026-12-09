@@ -38,8 +38,47 @@ Reuse the script directory beside `/coordinator` (`../coordinator/scripts/`, or
    rather than duplicated in Pinned.
 4. Track each active domain coordinator's address, domain, current focus, and
    cross-domain dependencies in your Open section.
-5. Keep your reply concise: portfolio status, active domains, synthesized
-   cross-domain asks (if any), and what moves next.
+5. Answer the user as the Reply section says.
+
+## Reply
+
+Every reply has a fixed shape, so the user finds a domain by where it sits.
+`scripts/reply_skeleton.py` prints the order, each child's state and what
+changed since your last reply. Write only the sentences.
+
+```
+### Needs you
+1. <domain>: <the ask, as the inbox words it>
+
+### <Domain> · <state>
+<Result.> <What is untested, or what is next.> Detail: <durable path>
+
+### All domains
+- <domain>: <state>
+```
+
+- Needs you comes first and is numbered, one line for each open ask.
+  When none is open it reads "Nothing new needs you."
+- A block covers one domain that changed since your last reply, in the
+  helper's order. It has at most three sentences: the result, what is
+  untested or next, and `Detail:` with a path that outlives the session,
+  such as `<repo>/.scratch/<file>`.
+- All domains ends the reply. It lists every child, in the helper's
+  order, one `domain: state` line each. A state is working, waiting on you
+  (n), blocked, done or idle.
+- One child's report, mid-turn, gets one paragraph that opens
+  "<Domain> is <state>." and has at most three more sentences, then the
+  needs-you line. Send the full skeleton when the user asks for status or
+  two or more domains changed.
+- Never relay a child's full report. The user asks "more on <domain>" or
+  reads the child's session.
+
+Before sending, run `scripts/reply_check.py reply <file>` on the draft, or
+pipe it in, and fix what it flags. Run `reply_check.py report` on a child's
+message that does not have its three lines, and send the child back to
+`/coordinator`'s "Under a meta-coordinator" form. After sending, run
+`scripts/reply_skeleton.py --sent`, so the next skeleton shows only what
+changed after this reply.
 
 ## Non-implementation boundary
 
