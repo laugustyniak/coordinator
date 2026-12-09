@@ -144,7 +144,7 @@ another config file. Supports `profiles` and per-domain overrides (`domains`).
 | Key | What it sets | Default |
 |---|---|---|
 | `notes_dir` | the folder for each domain's notes, `<domain>-notes.md` and `<domain>-later.md`; briefs for domains without a repo go in its `briefs/`. `backlog_dir` is its older name | `~/.config/coordinator/backlogs` |
-| `state_dir` | ended delegates, the cap check's log and the watcher's state | `~/.local/state/coordinator` |
+| `state_dir` | ended delegates, the cap check's log, the global slot order and the watcher's state | `~/.local/state/coordinator` |
 | `new_prs` | `all` or `none`. With `none`, the fleet watcher prints no line for pull requests that other accounts open and does not ask GitHub for them; `issue` lines are unchanged. Often set under `domains.<domain>` | `all` |
 | `keep_running` | domains whose delegates are never ended for being quiet | none |
 | `delegate_claude_args` | extra Claude Code arguments for every delegate, such as `["--autocompact", "300000"]` | none |
@@ -190,6 +190,7 @@ Each script's `--help` covers it in full.
 |---|---|
 | `delegate_start.py` | starts a delegate, or resumes one whose terminal is gone |
 | `delegate_cap.py` | allows or refuses a new delegate, and sends a message to one when allowed |
+| `slot_queue.py` | prints the line of coordinators waiting for a global slot; `--order` sets which domains go first |
 | `fleet_watch.py` | waits until something in the fleet needs the coordinator |
 | `fleet_status.py` | prints the fleet's state, grouped by who acts next; with `--resume`, also the notes to read again and whether the watcher runs; with `--after-compaction`, only the watcher, the questions and tasks waiting on the user and the live delegates, for a SessionStart hook |
 | `backlog_check.py` | prints the size of a domain's notes and the local paths in them that no longer exist, lists what a trim dropped that it must put back, and cuts Done |

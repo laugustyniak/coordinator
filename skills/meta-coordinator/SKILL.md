@@ -82,7 +82,15 @@ Principle #4*):
 ## Global WIP discipline
 
 `delegate_cap.py` enforces both per-domain `max_working_delegates` (default
-`3`) and `max_global_working_delegates` (default `4`). When a domain hits the
-global cap, rebalance slots across child coordinators via
-`hc send <child-addr> ...` based on portfolio priority rather than queuing
-blindly.
+`3`) and `max_global_working_delegates` (default `4`). Coordinators refused
+at the global limit wait in one line, and each one's fleet watcher wakes it
+with `slot free` on its turn. By default the line goes by first refusal.
+`../coordinator/scripts/slot_queue.py` prints the line. To rank steps by
+portfolio priority, map each ranked step to its domain and set the order:
+
+```sh
+scripts/slot_queue.py --order <domain> <domain> ...
+```
+
+Waiting domains named there go first, in that order, and the rest follow.
+The order lasts until you set another; `--order` alone clears it.

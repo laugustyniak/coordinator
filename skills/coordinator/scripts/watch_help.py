@@ -42,6 +42,11 @@ Urgent events:
   pr <repo>#<n> checks failure   checks finished and failed
   pr <repo>#<n> review changes_requested
   pr <repo>#<n> not found        GitHub has no such PR: fix the --pr argument
+  slot free · <n> of <limit> delegates working globally · your turn until <time>: …
+                                 with --domain: a global slot is free and this
+                                 coordinator is next in slot_queue.py's line.
+                                 Run the queued step through delegate_cap.py
+                                 before that time.
 
 Other events:
 

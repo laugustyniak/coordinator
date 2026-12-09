@@ -20,7 +20,7 @@ BLIND_SECONDS = 900
 COMMAND_TIMEOUT_SECONDS = 60
 OWNER_GONE_SECONDS = AGENT_POLL_SECONDS
 NAME_UNKNOWN_SECONDS = AGENT_POLL_SECONDS
-URGENT = re.compile(r"^(ask|gone|unknown|owner|pr \S+ (merged|closed|checks failure|review changes_requested|not found))"
+URGENT = re.compile(r"^(ask|gone|unknown|owner|slot free|pr \S+ (merged|closed|checks failure|review changes_requested|not found))"
                     r"|^settled \S+ (blocked|error|idle|done)\b")
 STATE_SOURCE = "hc"
 RULE_SECONDS = 20
@@ -31,6 +31,7 @@ import fleet  # noqa: E402
 import notes_files  # noqa: E402
 from due_steps import due_lines  # noqa: E402
 from mac_clock import MacClock  # noqa: E402
+from slot_queue import SlotWatch  # noqa: E402
 from update_check import update_line  # noqa: E402
 from waiting_label import declare_waiting  # noqa: E402
 from watch_cache import (AgentCache, StateSaver, failures_carried_over, github_blind_line,  # noqa: E402
@@ -192,6 +193,7 @@ def main():
     github_off = effective["github"] == "off" or (effective["github"] == "auto" and shutil.which("gh") is None)
     inbox_enabled = effective["inbox"] != "off"
     new_prs_enabled = effective["new_prs"] != "none"
+    slot_watch = SlotWatch(args.domain) if args.domain else None
     event_stream = HcEventStream(domain=args.domain if (args.domain and not args.agent) else None)
 
     def handle_sigterm(signum, frame):
@@ -244,7 +246,7 @@ def main():
                           "last_wake_at": last_wake_at, "clock": clock.reading(),
                           "watched_agents": watched_names(), "watched_prs": watched_specs(),
                           "due_fired": due_fired, "issues": issues_seen, "later_reviewed": later_reviewed,
-                          "github_failing_since": github_failing_since}, force=force)
+                          "github_failing_since": github_failing_since, "slot_wake": bool(args.domain)}, force=force)
 
     def end(line):
         event_stream.close()
@@ -304,6 +306,8 @@ def main():
                 events += agent_events(agents_seen, now_agents)
                 agents_seen = merged(agents_seen, now_agents)
                 copy_to_same_terminal(agents_seen, now_agents, agents)
+                if slot_watch:
+                    events += slot_watch.poll(agents)
 
             if time.time() >= next_pr_poll:
                 if github_off:
