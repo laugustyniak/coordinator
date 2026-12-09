@@ -25,9 +25,12 @@ holds.
 
 The child domains are the coordinators whose terminal carries
 fleet.parent=<this terminal's address>, or whose herdr-core parent it is,
-and each domain the portfolio notes' Open section names that has notes of
-its own and no coordinator under another parent. A domain with no live
-coordinator shows as idle. Two coordinators for one domain show as one
+and each domain the portfolio notes' Boundary section lists as a constituent
+domain. That list follows a line starting "Constituent domains": each bullet
+starts with the domain in backticks, and the list ends at the first line that
+is neither a bullet nor an indented continuation. Other backticked words in
+Boundary do not count, and neither does a domain the Open section mentions.
+A domain with no live coordinator shows as idle. Two coordinators for one domain show as one
 domain, with a line under Needs you that names both terminals.
 
 Each is shown by the name the user sees in Herdr's sidebar: its coordinator's
@@ -69,12 +72,14 @@ import fleet  # noqa: E402
 import inbox_state  # noqa: E402
 from coordinator_claim import is_tab_explicitly_named  # noqa: E402
 from fleet import CheckError  # noqa: E402
-from notes_files import open_section_of  # noqa: E402
+from notes_files import domain_files, open_section_of, section_text  # noqa: E402
 from reply_check import NEEDS_YOU_HEADING, NOTHING_NEEDS_YOU, PLACEHOLDER, ROLL_CALL_HEADING, STAMP_FILENAME, plain  # noqa: E402
 from watch_cache import load_json, save_json_atomic  # noqa: E402
 
 STAMP_FILE = fleet.STATE_DIR / STAMP_FILENAME
 ASK_CHARS = 100
+CONSTITUENT_LINE = "Constituent domains"
+CONSTITUENT_BULLET = re.compile(r"^[-*]\s+`([^`]+)`")
 NEEDS_A_LOOK = {"blocked", "error"}
 
 
@@ -125,6 +130,21 @@ def display_name(coordinators: list[dict], domain: str) -> str:
     return domain
 
 
+def constituent_domains(portfolio: str) -> list[str]:
+    """The domains the portfolio notes' Boundary section lists after its "Constituent domains" line,
+    by the first backticked word of each bullet."""
+    boundary = section_text(domain_files(portfolio).text(), "## Boundary").splitlines()
+    starts = [number for number, line in enumerate(boundary) if line.startswith(CONSTITUENT_LINE)]
+    domains = []
+    for line in boundary[starts[0] + 1:] if starts else []:
+        bullet = CONSTITUENT_BULLET.match(line)
+        if bullet:
+            domains.append(bullet.group(1))
+        elif line.strip() and not line[0].isspace():
+            break
+    return domains
+
+
 def mention_at(open_items: str, *names: str) -> int | None:
     """Where the Open section first names the domain or one of its other names, a hyphen or space apart."""
     found = []
@@ -166,9 +186,7 @@ def collect(args: argparse.Namespace) -> dict:
     under_meta = {domain: any(meta["address"] in (a.get("fleet_parent"), a.get("parent")) for a in agents)
                   for domain, agents in coordinators.items()}
     domains = [domain for domain, is_child in under_meta.items() if is_child]
-    domains += [domain for domain in herd.backlogs
-                if domain != portfolio and domain not in domains and mention_at(open_items, domain) is not None
-                and not any(a.get("fleet_parent") not in (None, "", meta["address"]) for a in coordinators.get(domain, []))]
+    domains += [domain for domain in constituent_domains(portfolio) if domain != portfolio and domain not in domains]
     if args.inbox_store:
         saved_inbox = inbox_state.saved_inbox(Path(args.inbox_store))
     elif config.effective_config(portfolio)["inbox"] == "off":

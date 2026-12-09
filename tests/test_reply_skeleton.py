@@ -11,6 +11,11 @@ from tests.helpers import COORD_SCRIPTS, make_terminal
 from tests.reply_case import NOTES, PLACEHOLDER, ReplyFormatCase, coordinator, named
 
 
+def with_constituents(notes: str, *domains: str) -> str:
+    listed = "\n".join(f"- `{domain}`: its own coordinator." for domain in domains)
+    return notes.replace("Owns.\n", f"Owns.\n\nConstituent domains:\n\n{listed}\n\nOutside this portfolio: `alpha`.\n")
+
+
 class TestSkeleton(ReplyFormatCase):
     def test_lists_the_asks_then_each_child_in_portfolio_order_with_its_state(self):
         self.sb.write_notes("portfolio", NOTES.format("portfolio", "- beta first\n- then alpha"))
@@ -121,14 +126,25 @@ class TestSkeleton(ReplyFormatCase):
         self.assertEqual([run.wait(timeout=60) for run in runs], [0] * 6)
         self.assertNotIn(PLACEHOLDER, self.skeleton().stdout)
 
-    def test_a_domain_the_notes_name_with_no_live_coordinator_shows_as_idle(self):
-        self.sb.write_notes("portfolio", NOTES.format("portfolio", "- gamma waits\n- alpha"))
+    def test_a_constituent_domain_with_no_live_coordinator_shows_as_idle(self):
+        self.sb.write_notes("portfolio", with_constituents(NOTES.format("portfolio", "- gamma waits\n- alpha"), "gamma"))
         self.assertEqual(self.roll_call(coordinator("t1", "alpha", "working", parent="t0")), ["- gamma: idle", "- alpha: working"])
 
-    def test_an_unlabeled_coordinator_the_notes_name_counts_but_one_under_another_parent_does_not(self):
-        self.sb.write_notes("portfolio", NOTES.format("portfolio", "- gamma waits\n- beta"))
-        unlabeled = self.roll_call(coordinator("t3", "gamma", "working"), coordinator("t2", "beta", "idle", parent="t9"))
-        self.assertEqual(unlabeled, ["- gamma: working"])
+    def test_a_constituent_domain_counts_whether_or_not_its_coordinator_has_a_parent(self):
+        self.sb.write_notes("portfolio", with_constituents(NOTES.format("portfolio", ""), "gamma"))
+        self.assertEqual(self.roll_call(coordinator("t3", "gamma", "working")), ["- gamma: working"])
+
+    def test_a_domain_the_open_section_mentions_is_not_a_child_without_a_parent_or_a_boundary_entry(self):
+        self.sb.write_notes("portfolio", NOTES.format("portfolio", "- gamma and beta were told to rerun"))
+        outside = self.roll_call(coordinator("t3", "gamma", "working"), coordinator("t2", "beta", "idle", parent="t9"))
+        self.assertEqual(outside, [])
+
+    def test_a_backticked_domain_in_another_boundary_paragraph_is_not_a_child(self):
+        boundary = ("Owns.\n\nConstituent domains:\n\n- `gamma`: the gamma repo.\n  Also `beta` is mentioned here.\n"
+                    "- `delta` (t9): disk.\n\nOutside this portfolio: `alpha` (t1), `beta` (t2).\n- `epsilon`: a bullet after the list.\n")
+        self.sb.write_notes("portfolio", NOTES.format("portfolio", "").replace("Owns.\n", boundary))
+        self.assertEqual(self.roll_call(coordinator("t1", "alpha", "idle"), coordinator("t2", "beta", "idle")),
+                         ["- delta: idle", "- gamma: idle"])
 
     def test_two_coordinators_for_one_domain_are_reported_not_overwritten(self):
         self.set_terminals(coordinator("t1", "alpha", "idle", parent="t0"), coordinator("t2", "alpha", "working", parent="t0"))
