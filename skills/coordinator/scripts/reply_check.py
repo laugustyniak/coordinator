@@ -9,11 +9,11 @@ before it is sent.
 FILE defaults to standard input. Exit status: 0 the text passes, 1 it does
 not (each problem is printed on its own line), 2 the text could not be read.
 
-A reply is either the full skeleton, as reply_skeleton.py prints it, or one
-paragraph about a single domain followed by the needs-you line.
+A reply is either the full skeleton, as reply_skeleton.py prints it, or the
+needs-you line followed by one paragraph about a single domain.
 
   ### Needs you                 numbered items, or "Nothing new needs you."
-  ### <Domain> · <state>        at most three sentences; "Detail: <path>" is one
+  ### <Domain> · <state>        at most three sentences, one "Detail: <path>"
   ### All domains               one "- <domain>: <state>" line per domain, last
 
 A domain is named as the user sees it in Herdr's sidebar, such as "Local Setup",
@@ -23,26 +23,35 @@ question the meta-coordinator owns ends in "?". The check knows the domains
 from the All domains lines, and from --domain for the one-paragraph form.
 
 A state is working, waiting on you (n), blocked, done or idle. A domain
-block's state must match its line in All domains. The one-paragraph form
-opens "<Domain> is <state>." and then has at most three sentences.
+block's state must match its line in All domains. The paragraph opens
+"<Domain> is <state>." and, with that sentence, has at most three sentences
+and one "Detail: <path>".
 
-A report up has three lines and nothing else, after an optional leading
-"From <domain>,":
+When reply_skeleton.py printed a skeleton from this terminal (HC_TERMINAL_ID),
+All domains must list the same domains in the same order, each in the state
+the skeleton gave. Without such a skeleton, this part is skipped.
+
+A report up has three lines and nothing else. It may open with
+"From <domain>, <time>: " and arrive inside <hc from="..."> tags, which are
+dropped.
 
   Result: <what finished, or changed>
   Next: <what happens next>
   Needs the user: no
   Needs the user: yes, <the ask>
 
-Sentences end at . ! or ? followed by a space and a capital letter, a digit
-or a quote. A list item counts as its own sentence.
+Sentences end at . ! or ? followed by a space, except after e.g., i.e., vs.
+and etc. A list item counts as its own sentence.
 """
 
 from __future__ import annotations
 
 import argparse
+import json
+import os
 import re
 import sys
+from pathlib import Path
 
 STATES = ("working", "waiting on you", "blocked", "done", "idle")
 MOST_SENTENCES = 3
@@ -50,6 +59,8 @@ NEEDS_YOU_HEADING = "Needs you"
 ROLL_CALL_HEADING = "All domains"
 NOTHING_NEEDS_YOU = "Nothing new needs you."
 PLACEHOLDER = "<write this block: result, untested or next, Detail: path>"
+STAMP_FILENAME = "reply-stamp.json"
+PARAGRAPH = "paragraph"
 
 STATE = r"(?:working|waiting on you(?: \(\d+\))?|blocked|done|idle)"
 HEADING = re.compile(r"^###\s+(.*?)\s*$", re.MULTILINE)
@@ -59,8 +70,9 @@ PARAGRAPH_OPENING = re.compile(rf"^[^.!?]+ is {STATE}\.")
 NUMBERED_ITEM = re.compile(r"^(\d+)\. ", re.MULTILINE)
 DETAIL = re.compile(r"Detail:\s*\S+")
 LIST_ITEM_BREAK = re.compile(r"\n(?=\s*(?:[-*]|\d+\.)\s)")
-SENTENCE_END = re.compile(r"(?<=[.!?])[\"')\]]*\s+(?=[A-Z0-9\"'(\[`])")
-REPORT_OPENING = re.compile(r"^From [^,:]+,\s*")
+NOT_AN_ABBREVIATION = r"(?<!\be\.g\.)(?<!\bi\.e\.)(?<!\bvs\.)(?<!\betc\.)"
+SENTENCE_END = re.compile(NOT_AN_ABBREVIATION + r"(?<=[.!?])[\"')\]]*\s+(?=\S)")
+HC_TAG = re.compile(r"</?hc\b[^>]*>")
 REPORT_LABELS = ("Result", "Next", "Needs the user")
 NEEDS_THE_USER_VALUE = re.compile(r"^(?:no|yes[,:]\s*\S.*)$", re.IGNORECASE)
 
@@ -78,32 +90,73 @@ def plain(name: str) -> str:
     return " ".join(re.sub(r"[^a-z0-9]+", " ", name.lower()).split())
 
 
-def question_pointers(body: str, domains: set[str]) -> list[str]:
-    """Needs-you items that name one of the domains and end in a question mark."""
-    items = [" ".join(item.split()) for item in re.split(r"(?m)^(?=\d+\. )", body) if item.strip()]
-    flagged = []
-    for item in items:
-        named = NUMBERED_ITEM.sub("", item, count=1).partition(":")[0]
-        if item.endswith("?") and plain(named) in domains:
-            flagged.append(f'"{item[:70]}" ends in "?" but is another domain\'s ask: point to it, as in "{named}: question waits in its inbox."')
-    return flagged
-
-
-def numbering_problems(body: str) -> list[str]:
+def needs_you_problems(body: str, domains: set[str]) -> list[str]:
+    """What is wrong with the body of the needs-you part: its numbering, a question that is another domain's."""
+    if body.strip() == NOTHING_NEEDS_YOU:
+        return []
+    if NOTHING_NEEDS_YOU in body:
+        return [f'"{NOTHING_NEEDS_YOU}" cannot come with numbered items']
     numbers = [int(n) for n in NUMBERED_ITEM.findall(body)]
     if not numbers:
         return [f'"{NEEDS_YOU_HEADING}" holds neither numbered items nor "{NOTHING_NEEDS_YOU}"']
-    if numbers != list(range(1, len(numbers) + 1)):
-        return [f'"{NEEDS_YOU_HEADING}" items are not numbered 1, 2, 3 in order']
-    return []
+    problems = [] if numbers == list(range(1, len(numbers) + 1)) else [f'"{NEEDS_YOU_HEADING}" items are not numbered 1, 2, 3 in order']
+    for item in (" ".join(part.split()) for part in re.split(r"(?m)^(?=\d+\. )", body) if part.strip()):
+        named = NUMBERED_ITEM.sub("", item, count=1).partition(":")[0]
+        if item.endswith("?") and plain(named) in domains:
+            problems.append(f'"{item[:70]}" ends in "?" but is another domain\'s ask: point to it, as in "{named}: question waits in its inbox."')
+    return problems
 
 
-def roll_call_domains(text: str) -> set[str]:
-    return {plain(match["domain"]) for match in re.finditer(rf"(?m)^- (?P<domain>.+?): {STATE}$", text)}
+def roll_call_lines(text: str) -> list[tuple[str, str]]:
+    return [(match["domain"], match["state"]) for match in re.finditer(rf"(?m)^- (?P<domain>.+?): (?P<state>{STATE})$", text)]
 
 
-def check_skeleton(text: str, headings: list[re.Match], domains: set[str]) -> list[str]:
-    domains = domains | roll_call_domains(text)
+def pending_roll_call() -> list[tuple[str, str]] | None:
+    """The children and states reply_skeleton.py last printed from this terminal, or None."""
+    terminal = os.environ.get("HC_TERMINAL_ID")
+    if not terminal:
+        return None
+    try:
+        sys.path.insert(0, str(Path(__file__).resolve().parent))
+        import config
+        records = json.loads((Path(config.CONFIG["state_dir"]).expanduser() / STAMP_FILENAME).read_text())
+        return [(child["name"], child["state"]) for child in records["pending"][terminal]["children"]]
+    except (SystemExit, OSError, ValueError, KeyError, TypeError):
+        return None
+
+
+def roll_call_problems(found: list[tuple[str, str]], expected: list[tuple[str, str]]) -> list[str]:
+    problems = []
+    found_names = [plain(name) for name, _ in found]
+    expected_names = [plain(name) for name, _ in expected]
+    problems += [f'"{name}" is missing from {ROLL_CALL_HEADING}' for name, _ in expected if plain(name) not in found_names]
+    problems += [f'"{name}" is in {ROLL_CALL_HEADING} but is not a child domain' for name, _ in found if plain(name) not in expected_names]
+    shared = [name for name in found_names if name in expected_names]
+    if shared != [name for name in expected_names if name in shared]:
+        problems.append(f"{ROLL_CALL_HEADING} is not in the skeleton's order: {', '.join(name for name, _ in expected)}")
+    states = {plain(name): state for name, state in expected}
+    for name, state in found:
+        if plain(name) in states and states[plain(name)] != state:
+            problems.append(f'"{name}" is {states[plain(name)]} in the skeleton and {state} in {ROLL_CALL_HEADING}; '
+                            "run reply_skeleton.py again if the fleet changed")
+    return problems
+
+
+def block_problems(title: str, body: str) -> list[str]:
+    what = "the paragraph" if title == PARAGRAPH else f'the "{title}" block'
+    if not body:
+        return [f"{what} is empty"]
+    problems = []
+    if sentence_count(body) > MOST_SENTENCES:
+        problems.append(f"{what} has {sentence_count(body)} sentences; the most is {MOST_SENTENCES}")
+    if not DETAIL.search(body):
+        problems.append(f'{what} has no "Detail: <path>"')
+    return problems
+
+
+def check_skeleton(text: str, headings: list[re.Match], domains: set[str], expected: list[tuple[str, str]] | None) -> list[str]:
+    found_roll_call = roll_call_lines(text)
+    domains = domains | {plain(name) for name, _ in found_roll_call} | {plain(name) for name, _ in expected or []}
     problems = []
     if text[:headings[0].start()].strip():
         problems.append(f'text comes before "### {NEEDS_YOU_HEADING}"')
@@ -111,73 +164,70 @@ def check_skeleton(text: str, headings: list[re.Match], domains: set[str]) -> li
               for n, match in enumerate(headings)]
     if blocks[0][0] != NEEDS_YOU_HEADING:
         problems.append(f'the reply must open with "### {NEEDS_YOU_HEADING}", not "### {blocks[0][0]}"')
-    roll_call: dict[str, str] = {}
     roll_call_seen = False
     for position, (title, body) in enumerate(blocks):
         if title == NEEDS_YOU_HEADING:
-            if body != NOTHING_NEEDS_YOU:
-                problems += numbering_problems(body) + question_pointers(body, domains)
+            problems += needs_you_problems(body, domains)
         elif title == ROLL_CALL_HEADING:
             roll_call_seen = True
             if position != len(blocks) - 1:
                 problems.append(f'"### {ROLL_CALL_HEADING}" must be last')
             for line in body.splitlines():
-                match = ROLL_CALL_LINE.match(line.strip())
-                if match:
-                    roll_call[match["domain"]] = match["state"]
-                elif line.strip():
+                if line.strip() and not ROLL_CALL_LINE.match(line.strip()):
                     problems.append(f'"{line.strip()}" is not a "- <domain>: <state>" line with a state of {", ".join(STATES)}')
-            if not roll_call:
+            if not found_roll_call:
                 problems.append(f'"### {ROLL_CALL_HEADING}" has no lines')
         else:
-            match = DOMAIN_HEADING.match(title)
-            if not match:
+            if not DOMAIN_HEADING.match(title):
                 problems.append(f'"### {title}" is not "### <Domain> · <state>" with a state of {", ".join(STATES)}')
-            if not body:
-                problems.append(f'the "{title}" block is empty')
-            elif sentence_count(body) > MOST_SENTENCES:
-                problems.append(f'the "{title}" block has {sentence_count(body)} sentences; the most is {MOST_SENTENCES}')
+            problems += block_problems(title, body)
     if not roll_call_seen:
         problems.append(f'the reply does not end with "### {ROLL_CALL_HEADING}"')
+    states = dict(found_roll_call)
     for title, _ in blocks:
         match = DOMAIN_HEADING.match(title)
-        if match and roll_call.get(match["domain"], match["state"]) != match["state"]:
-            problems.append(f'"{match["domain"]}" is {match["state"]} in its block and {roll_call[match["domain"]]} in {ROLL_CALL_HEADING}')
+        if match and states.get(match["domain"], match["state"]) != match["state"]:
+            problems.append(f'"{match["domain"]}" is {match["state"]} in its block and {states[match["domain"]]} in {ROLL_CALL_HEADING}')
+    if expected is not None and roll_call_seen:
+        problems += roll_call_problems(found_roll_call, expected)
     return problems
 
 
 def check_paragraph(text: str, domains: set[str]) -> list[str]:
     paragraphs = [p.strip() for p in re.split(r"\n\s*\n", text) if p.strip()]
-    needs_you = [p for p in paragraphs if p == NOTHING_NEEDS_YOU or NUMBERED_ITEM.match(p)]
-    about_domains = [p for p in paragraphs if p not in needs_you]
+    is_needs_you = [p == NOTHING_NEEDS_YOU or bool(NUMBERED_ITEM.match(p)) for p in paragraphs]
+    needs_you = [p for p, is_item in zip(paragraphs, is_needs_you) if is_item]
+    about_domains = [p for p, is_item in zip(paragraphs, is_needs_you) if not is_item]
     problems = []
     if not needs_you:
         problems.append(f'the reply has no needs-you line: "{NOTHING_NEEDS_YOU}" or a numbered list')
-    for paragraph in needs_you:
-        if paragraph != NOTHING_NEEDS_YOU:
-            problems += numbering_problems(paragraph) + question_pointers(paragraph, domains)
+    else:
+        problems += needs_you_problems("\n".join(needs_you), domains)
+    if is_needs_you and is_needs_you[0] is False and needs_you:
+        problems.append("the needs-you line must come first, before the paragraph about a domain")
     if len(about_domains) > 1:
         problems.append("the reply has more than one paragraph about domains: use the full skeleton for two or more domains")
     for paragraph in about_domains:
-        most = MOST_SENTENCES + (1 if PARAGRAPH_OPENING.match(paragraph) else 0)
-        if sentence_count(paragraph) > most:
-            problems.append(f"the paragraph has {sentence_count(paragraph)} sentences; the most is {most}")
+        if not PARAGRAPH_OPENING.match(paragraph):
+            problems.append(f'the paragraph must open "<Domain> is <state>." with a state of {", ".join(STATES)}')
+        problems += block_problems(PARAGRAPH, paragraph)
     return problems
 
 
-def check_reply(text: str, domains: set[str] = frozenset()) -> list[str]:
+def check_reply(text: str, domains: set[str] = frozenset(), expected: list[tuple[str, str]] | None = None) -> list[str]:
     if not text.strip():
         return ["the reply is empty"]
     problems = [f"a block is not written yet: {PLACEHOLDER}"] if PLACEHOLDER in text else []
     headings = list(HEADING.finditer(text))
-    return problems + (check_skeleton(text, headings, domains) if headings else check_paragraph(text, domains))
+    return problems + (check_skeleton(text, headings, domains, expected) if headings else check_paragraph(text, domains))
 
 
 def check_report(text: str) -> list[str]:
-    lines = [line.strip() for line in text.splitlines() if line.strip()]
+    lines = [line.strip() for line in HC_TAG.sub("", text).splitlines() if line.strip()]
     if not lines:
         return ["the report is empty"]
-    lines[0] = REPORT_OPENING.sub("", lines[0])
+    if lines[0].startswith("From ") and "Result:" in lines[0]:
+        lines[0] = lines[0][lines[0].index("Result:"):]
     problems = []
     found: dict[str, str] = {}
     extra = []
@@ -212,7 +262,10 @@ def main() -> int:
     except (OSError, UnicodeDecodeError) as error:
         print(f"reply_check: {error}", file=sys.stderr)
         return 2
-    problems = check_reply(text, {plain(name) for name in args.domain}) if args.kind == "reply" else check_report(text)
+    if args.kind == "reply":
+        problems = check_reply(text, {plain(name) for name in args.domain}, pending_roll_call())
+    else:
+        problems = check_report(text)
     if problems:
         print("\n".join(f"reply_check: {problem}" for problem in problems))
         return 1

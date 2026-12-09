@@ -309,7 +309,7 @@ meta-coordinator:
 3. **Report up on milestones and blockers**: When you hit a cross-domain
    dependency, finish a portfolio-tracked milestone, or stall on an adjacent
    domain's state, send `<meta-address>` three lines and nothing else, after
-   "From <domain>, ": `Result: <what changed; Detail: <durable path> when a
+   "From <domain>, <time>: ": `Result: <what changed; Detail: <durable path> when a
    document holds more>`, `Next: <what happens next>`, and `Needs the user:
    no` or `Needs the user: yes, <the ask>`. `scripts/reply_check.py report`
    checks them.
