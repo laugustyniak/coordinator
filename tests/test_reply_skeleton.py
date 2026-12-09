@@ -165,6 +165,14 @@ class TestSkeleton(ReplyFormatCase):
                                named(coordinator("t2", "beta", "idle", parent="t0"), tab="Local Setup"))
         self.assertEqual(lines, ["- Local Setup: idle", "- alpha: idle"])
 
+    def test_a_long_ask_is_cut_at_a_word_boundary_and_ends_with_an_ellipsis(self):
+        long_ask = "Switch the m2 backup job to the nightly schedule, which takes about 4 hours, and three people must agree on the window first?"
+        self.set_terminals(coordinator("t1", "alpha", "idle", parent="t0", session="sess-a"))
+        self.set_asks(**{"sess-a": [long_ask, "Merge #42?"]})
+        pointers = self.skeleton().stdout.split("\n\n")[0].splitlines()
+        self.assertEqual(pointers[1], "1. alpha: question waits in its inbox (Switch the m2 backup job to the nightly schedule, which takes about 4 hours, and three people must…).")
+        self.assertEqual(pointers[2], "2. alpha: question waits in its inbox (Merge #42).")
+
     def test_a_childs_ask_names_the_sidebar_name_and_the_check_reads_it(self):
         self.set_terminals(named(coordinator("t1", "alpha", "idle", parent="t0", session="sess-a"), tab="PDK Priority"))
         self.set_asks(**{"sess-a": ["Rerun on 12-22?"]})

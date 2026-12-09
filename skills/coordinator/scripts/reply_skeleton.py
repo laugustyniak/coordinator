@@ -95,6 +95,13 @@ def read_records() -> dict:
     return records
 
 
+def shortened(text: str) -> str:
+    """The text cut at a word boundary within ASK_CHARS, with an ellipsis when it was cut."""
+    if len(text) <= ASK_CHARS:
+        return text
+    return text[:ASK_CHARS + 1].rsplit(" ", 1)[0].rstrip(",;:. ") + "…"
+
+
 def asks_of(agent: dict, saved_inbox: dict) -> list[str]:
     """The questions and tasks the agent's inbox holds, one line each."""
     saved = saved_inbox.get(fleet.session_of(agent))
@@ -104,7 +111,7 @@ def asks_of(agent: dict, saved_inbox: dict) -> list[str]:
         texts = [agent["inbox_status"] or "ask"] * agent["inbox_asks"]
     else:
         texts = []
-    return [" ".join(text.split())[:ASK_CHARS] for text in texts]
+    return [shortened(" ".join(text.split())) for text in texts]
 
 
 def display_name(coordinators: list[dict], domain: str) -> str:
