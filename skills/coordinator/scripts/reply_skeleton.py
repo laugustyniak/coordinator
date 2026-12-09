@@ -18,7 +18,11 @@ holds.
 
 The child domains are the coordinators whose terminal carries
 fleet.parent=<this terminal's address>, or whose herdr-core parent it is.
-They go in the order the portfolio notes' Open section first names them,
+Each is shown by the name the user sees in Herdr's sidebar: its coordinator's
+tab name, else the inbox.title label the claim step set, else the domain. A
+generic tab name, such as "zsh", is skipped, and so are the names of two
+children that match. The domain shows instead. Children go in the order the
+portfolio notes' Open section first names them, by domain or by that name,
 and the rest by name after them.
 
 A child's state, first match wins:
@@ -29,7 +33,7 @@ A child's state, first match wins:
   done               its coordinator's turn ended and its status is done
   idle               anything else
 
-A domain changed when its state differs from the one recorded by --sent, or
+A domain changed when its state differs from the one recorded by --sent (kept by domain, so a renamed tab changes nothing), or
 its coordinator or a delegate changed status after that time. Before the
 first --sent, every domain changed. The record is
 <state_dir>/reply-stamp.json, with one entry for each meta-coordinator domain.
@@ -50,6 +54,7 @@ import config  # noqa: E402
 import fleet  # noqa: E402
 import inbox_state  # noqa: E402
 from background_tasks import is_working  # noqa: E402
+from coordinator_claim import is_tab_explicitly_named  # noqa: E402
 from fleet import CheckError  # noqa: E402
 from notes_files import open_section_of  # noqa: E402
 from reply_check import NEEDS_YOU_HEADING, NOTHING_NEEDS_YOU, PLACEHOLDER, ROLL_CALL_HEADING  # noqa: E402
@@ -72,13 +77,24 @@ def asks_of(agent: dict, saved_inbox: dict) -> list[str]:
     return [" ".join(text.split())[:ASK_CHARS] for text in texts]
 
 
-def portfolio_order(domains: list[str], open_items: str) -> list[str]:
-    """Domains by where the Open section first names each one, then the rest by name."""
+def display_name(coordinator: dict, domain: str) -> str:
+    """The name the user sees for the domain in Herdr's sidebar: the coordinator's tab name, else the title
+    the claim step recorded, else the domain. A generic tab name, such as a shell's, does not count."""
+    for name in (coordinator.get("tab_label"), coordinator.get("inbox_title")):
+        name = " ".join((name or "").replace(":", " ").split())
+        if name and is_tab_explicitly_named({"name": name}):
+            return name
+    return domain
+
+
+def portfolio_order(names: dict[str, str], open_items: str) -> list[str]:
+    """Domains by where the Open section first names each one, by domain or by its display name, then the rest by name."""
     def first_mention(domain: str) -> int:
-        words = r"[\s-]+".join(re.escape(word) for word in domain.split("-"))
-        found = re.search(rf"(?<![\w-]){words}(?![\w-])", open_items, re.IGNORECASE)
-        return found.start() if found else len(open_items)
-    return sorted(domains, key=lambda domain: (first_mention(domain), domain))
+        spellings = {r"[\s-]+".join(re.escape(word) for word in domain.split("-")), re.escape(names[domain])}
+        found = [m.start() for spelling in spellings
+                 if (m := re.search(rf"(?<![\w-]){spelling}(?![\w-])", open_items, re.IGNORECASE))]
+        return min(found, default=len(open_items))
+    return sorted(names, key=lambda domain: (first_mention(domain), domain))
 
 
 def state_of(agents: list[dict], ask_count: int) -> str:
@@ -109,7 +125,10 @@ def collect(args: argparse.Namespace) -> dict:
 
     needs_you = asks_of(meta, saved_inbox)
     children = []
-    for domain in portfolio_order(list(child_coordinators), open_section_of(portfolio)):
+    names = {domain: display_name(agent, domain) for domain, agent in child_coordinators.items()}
+    shared = {name for name in names.values() if list(names.values()).count(name) > 1}
+    names = {domain: domain if name in shared else name for domain, name in names.items()}
+    for domain in portfolio_order(names, open_section_of(portfolio)):
         coordinator = child_coordinators[domain]
         try:
             delegates = [member["agent"] for member in herd.members_of(domain)]
@@ -117,11 +136,11 @@ def collect(args: argparse.Namespace) -> dict:
             delegates = []
         agents = [coordinator, *delegates]
         asks = [ask for agent in agents for ask in asks_of(agent, saved_inbox)]
-        needs_you += [f"{domain}: blocked, read terminal {agent['address']}"
+        needs_you += [f"{names[domain]}: blocked, read terminal {agent['address']}"
                       for agent in agents if agent["status"] in NEEDS_A_LOOK]
-        needs_you += [f"{domain}: question waits in its inbox ({ask.replace('?', '').rstrip('. ')})." for ask in asks]
+        needs_you += [f"{names[domain]}: question waits in its inbox ({ask.replace('?', '').rstrip('. ')})." for ask in asks]
         since = [agent["status_since"].timestamp() for agent in agents if agent.get("status_since")]
-        children.append(dict(domain=domain, state=state_of(agents, len(asks)), changed_at=max(since, default=0)))
+        children.append(dict(domain=domain, name=names[domain], state=state_of(agents, len(asks)), changed_at=max(since, default=0)))
     return dict(portfolio=portfolio, needs_you=needs_you, children=children)
 
 
@@ -143,8 +162,8 @@ def render(state: dict, stamp: dict | None) -> str:
     out = [f"### {NEEDS_YOU_HEADING}"]
     out += [f"{number}. {ask}" for number, ask in enumerate(state["needs_you"], 1)] or [NOTHING_NEEDS_YOU]
     for child in changed(state["children"], stamp):
-        out += ["", f"### {child['domain']} · {child['state']}", PLACEHOLDER]
-    out += ["", f"### {ROLL_CALL_HEADING}"] + [f"- {child['domain']}: {child['state']}" for child in state["children"]]
+        out += ["", f"### {child['name']} · {child['state']}", PLACEHOLDER]
+    out += ["", f"### {ROLL_CALL_HEADING}"] + [f"- {child['name']}: {child['state']}" for child in state["children"]]
     return "\n".join(out)
 
 

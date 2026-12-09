@@ -16,7 +16,8 @@ paragraph about a single domain followed by the needs-you line.
   ### <Domain> · <state>        at most three sentences; "Detail: <path>" is one
   ### All domains               one "- <domain>: <state>" line per domain, last
 
-A line under Needs you that names a child domain ("<domain>: ...") is a
+A domain is named as the user sees it in Herdr's sidebar, such as "Local Setup",
+the same in every line. A line under Needs you that names a child domain ("<name>: ...") is a
 pointer to that domain's own ask and ends in a period, never "?". Only a
 question the meta-coordinator owns ends in "?". The check knows the domains
 from the All domains lines, and from --domain for the one-paragraph form.

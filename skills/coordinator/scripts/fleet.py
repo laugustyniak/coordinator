@@ -122,6 +122,7 @@ def as_agent(terminal: dict) -> dict:
         role=labels.get("fleet.role"),
         domain=labels.get("fleet.domain"),
         fleet_parent=labels.get("fleet.parent"),
+        inbox_title=labels.get("inbox.title"),
         task=labels.get("fleet.task"),
         brief=labels.get("fleet.brief"),
         model=labels.get("fleet.model"),

@@ -44,7 +44,8 @@ Reuse the script directory beside `/coordinator` (`../coordinator/scripts/`, or
 
 Every reply has a fixed shape, so the user finds a domain by where it sits.
 `scripts/reply_skeleton.py` prints the order, each child's state and what
-changed since your last reply. Write only the sentences.
+changed since your last reply. Write only the sentences. Name each domain as
+the helper does: by the tab name the user sees in Herdr's sidebar.
 
 ```
 ### Needs you

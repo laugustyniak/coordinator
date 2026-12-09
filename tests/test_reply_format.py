@@ -54,7 +54,54 @@ class ReplyFormatCase(unittest.TestCase):
         return draft
 
 
+def named(terminal: dict, tab: str | None = None, title: str | None = None) -> dict:
+    if tab:
+        terminal["labels"].update({"herdr.tab": "tb1", "where": f"Work / {tab}"})
+    if title:
+        terminal["labels"]["inbox.title"] = title
+    return terminal
+
+
 class TestSkeleton(ReplyFormatCase):
+    def roll_call(self, *terminals):
+        self.set_terminals(coordinator("t0", "portfolio", "idle"), *terminals)
+        shown = self.skeleton()
+        self.assertEqual(shown.returncode, 0, shown.stdout + shown.stderr)
+        return shown.stdout.split("### All domains\n")[1].splitlines()
+
+    def test_domains_go_by_the_sidebar_tab_name_then_the_claimed_title_then_the_domain(self):
+        lines = self.roll_call(
+            named(coordinator("t1", "alpha", "idle", parent="t0"), tab="PDK Priority", title="Stale Title"),
+            named(coordinator("t2", "beta", "idle", parent="t0"), title="Local Setup"),
+            coordinator("t3", "gamma", "idle", parent="t0"),
+        )
+        self.assertCountEqual(lines, ["- PDK Priority: idle", "- Local Setup: idle", "- gamma: idle"])
+
+    def test_a_generic_tab_name_and_two_children_with_one_name_show_the_domain(self):
+        generic = self.roll_call(named(coordinator("t1", "alpha", "idle", parent="t0"), tab="zsh", title="Web App"))
+        self.assertEqual(generic, ["- Web App: idle"])
+        shell_only = self.roll_call(named(coordinator("t1", "alpha", "idle", parent="t0"), tab="2"))
+        self.assertEqual(shell_only, ["- alpha: idle"])
+        twins = self.roll_call(named(coordinator("t1", "alpha", "idle", parent="t0"), tab="Web"),
+                               named(coordinator("t2", "beta", "idle", parent="t0"), tab="Web"))
+        self.assertCountEqual(twins, ["- alpha: idle", "- beta: idle"])
+
+    def test_the_portfolio_notes_may_name_a_domain_by_its_sidebar_name(self):
+        self.sb.write_notes("portfolio", NOTES.format("portfolio", "- Local Setup first\n- then alpha"))
+        lines = self.roll_call(coordinator("t1", "alpha", "idle", parent="t0"),
+                               named(coordinator("t2", "beta", "idle", parent="t0"), tab="Local Setup"))
+        self.assertEqual(lines, ["- Local Setup: idle", "- alpha: idle"])
+
+    def test_a_childs_ask_names_the_sidebar_name_and_the_check_reads_it(self):
+        self.set_terminals(coordinator("t0", "portfolio", "idle"),
+                           named(coordinator("t1", "alpha", "idle", parent="t0", session="sess-a"), tab="PDK Priority"))
+        self.set_asks(**{"sess-a": ["Rerun on 12-22?"]})
+        skeleton = self.skeleton().stdout
+        self.assertIn("1. PDK Priority: question waits in its inbox (Rerun on 12-22).", skeleton)
+        asked = skeleton.replace("question waits in its inbox (Rerun on 12-22).", "rerun on 12-22?")
+        flagged = self.check("reply", asked.replace("<write this block: result, untested or next, Detail: path>", FILLED_BLOCK))
+        self.assertIn('"1. PDK Priority: rerun on 12-22?" ends in "?"', flagged.stdout)
+
     def test_lists_the_asks_then_each_child_in_portfolio_order_with_its_state(self):
         delegate = make_terminal("t4", "b1", "beta", "working")
         self.set_terminals(
