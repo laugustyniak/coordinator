@@ -29,7 +29,8 @@ working delegates. Coordinators refused at it wait in one line, which
 slot_queue.py describes: a step that adds a working delegate is allowed only
 when the waiters ahead leave a free slot, and is otherwise refused as
 "refused: queue". A refused coordinator does not run this check again until
-its fleet watcher prints "slot free".
+its fleet watcher prints "slot free". A refusal at the global limit lists the
+domains whose delegates hold the slots.
 
 A run with neither --send nor --starting, nor --resuming, only asks. It holds
 no slot and leaves the line unchanged, though a refusal still joins it.
@@ -92,7 +93,7 @@ def refused_globally(slots: slot_queue.Slots, domain: str, head: str, step: str,
            else f" Arm your watcher with fleet_watch.py --domain {domain}; it prints that line.")
     text = (f"REFUSED  {head}{because};{not_sent} queue {step} in Open. Your watcher prints \"slot free\" on your "
             f"turn: do not run this check again before then.{arm}")
-    return text, "refused: queue" if behind_the_line else "refused: global_cap"
+    return "\n".join([text, *slot_queue.holders(slots)]), "refused: queue" if behind_the_line else "refused: global_cap"
 
 
 def main() -> int:
@@ -163,7 +164,8 @@ def main() -> int:
             record(dict(entry, decision=decision))
             allowed = False
         else:
-            print(f"ALLOWED  {coordinator}: {counts}" + (". If another step is queued in Open, run the check for it now."
+            last_free_slot = " That was the last free slot." if delegate and slots.free == 1 else ""
+            print(f"ALLOWED  {coordinator}: {counts}" + (f".{last_free_slot} If another step is queued in Open, run the check for it now."
                                                      if delegate else ""))
             record(dict(entry, decision="allowed", adds=True) if delegate else dict(entry, decision="asked"))
             allowed = True

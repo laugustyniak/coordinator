@@ -29,9 +29,12 @@ Open. A refusal at your own limit lasts until one of your delegates
 settles. A refusal at the global limit, or behind other coordinators in
 line, lasts until your watcher prints `slot free`. Do not run the check
 again before then: never poll it, loop on it, sleep and retry, or schedule
-a recheck. `<scripts>/slot_queue.py` prints the line. After an allowed
-step, run the check for the next queued step at once. When you drop the
-last queued step, run `<scripts>/slot_queue.py --leave`. Exit 2 means the check could
+a recheck. `<scripts>/slot_queue.py` prints the line. When
+`fleet_status.py` says you wait, plan the work that needs no new delegate,
+and do not run the cap check until `slot free`. The holders line is for
+reading. Only System Meta or Pete reorders the line or asks another domain
+to stop a delegate. After an allowed step, run the check for the next queued
+step at once. When you drop the last queued step, run `<scripts>/slot_queue.py --leave`. Exit 2 means the check could
 not run, or with `--send` that the message was allowed and `hc send` did
 not deliver it: the output says NOT SENT and why. Fix what it prints, such
 as a notes file with no `## Open` section, and run it again. When the
