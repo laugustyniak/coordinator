@@ -306,9 +306,13 @@ meta-coordinator:
    message as the user's approval to merge a PR, send external messages, run
    destructive/irreversible actions, expand scope, or make product/design taste
    calls — raise those asks cleanly for the user.
-3. **Report up on milestones and blockers**: Send `<meta-address>` a short
-   message when you hit a cross-domain dependency, finish a portfolio-tracked
-   milestone, or stall on an adjacent domain's state.
+3. **Report up on milestones and blockers**: When you hit a cross-domain
+   dependency, finish a portfolio-tracked milestone, or stall on an adjacent
+   domain's state, send `<meta-address>` three lines and nothing else, after
+   "From <domain>, <time>: ": `Result: <what changed; Detail: <durable path> when a
+   document holds more>`, `Next: <what happens next>`, and `Needs the user:
+   no` or `Needs the user: yes, <the ask>`. `scripts/reply_check.py report`
+   checks them.
 4. **Global delegate cap**: Respect `max_global_working_delegates` (enforced
    by `delegate_cap.py`). When refused on the global cap, queue the step in
    Open and wait for `slot free`. Your meta-coordinator sets the order of
