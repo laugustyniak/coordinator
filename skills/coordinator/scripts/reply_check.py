@@ -205,7 +205,7 @@ def main() -> int:
     parser.add_argument("file", nargs="?", default="-", help="default: standard input")
     parser.add_argument("--domain", action="append", default=[], metavar="NAME",
                         help="a child domain, for a reply with no All domains lines; repeatable")
-    args = parser.parse_args()
+    args = parser.parse_intermixed_args()
     try:
         text = sys.stdin.read() if args.file == "-" else open(args.file, encoding="utf-8").read()
     except (OSError, UnicodeDecodeError) as error:
