@@ -21,6 +21,11 @@ Reuse the script directory beside `/coordinator` (`../coordinator/scripts/`, or
    domain boundary and constituent domains in `<notes_dir>/<portfolio>-notes.md`
    (using the two-file layout in `../coordinator/notes.md`: Boundary,
    Standing yes, and Open here; Later and Done in `<portfolio>-later.md`).
+   In Boundary, list the constituent domains after a line that starts
+   "Constituent domains", one bullet each that begins with the domain in
+   backticks. `scripts/reply_skeleton.py` reads that list, plus the
+   coordinators nested under you, to find your children. A domain named
+   anywhere else, such as Open, is not a child.
 2. Claim and pin your terminal so Herdr and Inbox nest child fleets under you
    and name unnamed tabs clearly:
    ```sh
