@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { buildJumpRowElement, buildJumpRows, buildTree, effectiveParent } from "../herdr/mods/coordinator-agents/grouping.js";
+import { buildJumpRowElement, buildJumpRows, buildTree, effectiveParent, subRowName } from "../herdr/mods/coordinator-agents/grouping.js";
 
 const needsUser = (status, labels) =>
   Boolean(labels?.["inbox.needs-you"] || labels?.["inbox.stop"]) ||
@@ -258,4 +258,21 @@ test("3-level coordinator hierarchy nests child coordinators with fleet.parent a
     { address: "c2", state: "live", parent: null, labels: { "fleet.role": "coordinator", "fleet.parent": "c1" } },
   ];
   assert.deepEqual(buildTree(coordCycle, "c1").map((s) => s.t.address), ["c2"]);
+});
+
+test("subRowName reads a name instead of the program for child rows", () => {
+  const claude = { name: "Claude Code", key: "claude-code" };
+  const names = new Map([
+    ["t-tab", "Web Team"],
+    ["t-gen", "Claude Code"],
+    ["t-named", "some tab"],
+  ]);
+  const name = (k) => subRowName({ name: null, program: claude, labels: {}, ...k }, names);
+  assert.equal(name({ address: "t-pdk", labels: { "inbox.title": "PDK Priority", where: "paddock / PDK Priority" } }), "PDK Priority");
+  assert.equal(name({ address: "t-del", name: "priority-unopened-dot", labels: { "inbox.title": "Other", "fleet.task": "x" } }), "priority-unopened-dot");
+  assert.equal(name({ address: "t-named", name: "worker", labels: { "inbox.title": "Other" } }), "worker");
+  assert.equal(name({ address: "t-tab", labels: { "inbox.title": "Other" } }), "Web Team");
+  assert.equal(name({ address: "t-gen", labels: { where: "work / PDK Arc" } }), "PDK Arc");
+  assert.equal(name({ address: "t-gen", name: "zsh", labels: { "inbox.title": "7" } }), "Claude Code");
+  assert.equal(name({ address: "t-raw" }), "Claude Code");
 });

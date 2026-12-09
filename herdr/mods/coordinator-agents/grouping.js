@@ -81,6 +81,41 @@ export function buildTree(all, rootAddr, lead = [], context = null) {
   });
 }
 
+const GENERIC_NAMES = new Set(["zsh", "bash", "sh", "fish", "nu", "claude", "claude code", "claude-code", "codex", "omp"]);
+
+function isGenericTitle(raw, terminal) {
+  const s = typeof raw === "string" ? raw.trim() : "";
+  if (!s || /^\d+$/.test(s)) return true;
+  if (s === terminal?.address) return true;
+  const lower = s.toLowerCase();
+  if (GENERIC_NAMES.has(lower)) return true;
+  if (terminal?.program?.name && lower === terminal.program.name.trim().toLowerCase()) return true;
+  if (terminal?.program?.key && lower === terminal.program.key.trim().toLowerCase()) return true;
+  return false;
+}
+
+function whereTab(labels) {
+  const w = typeof labels?.["where"] === "string" ? labels["where"] : "";
+  const idx = w.indexOf(" / ");
+  return idx >= 0 ? w.slice(idx + 3).trim() : "";
+}
+
+export function subRowName(k, namesByAddress = null) {
+  const labels = k?.labels ?? {};
+  const candidates = [
+    k?.name,
+    namesByAddress?.get(k?.address),
+    labels["inbox.title"],
+    whereTab(labels),
+    k?.template,
+    k?.program?.name,
+  ];
+  for (const raw of candidates) {
+    if (typeof raw === "string" && !isGenericTitle(raw, k)) return raw.trim();
+  }
+  return k?.program?.name || k?.address || "";
+}
+
 export function buildJumpRows({
   all,
   topAgents,
@@ -118,12 +153,7 @@ export function buildJumpRows({
       const childPane = paneByTerminal.get(k.address) ?? paneAgent?.pane ?? null;
       const st = kidStatusFn(k, listedStatus);
       const childBlocked = Boolean(st === "blocked" || k.labels?.["inbox.needs-you"] || k.labels?.["inbox.stop"]);
-      const childName = (paneAgent && namesByAddress.get(k.address))
-        || k.labels?.["fleet.task"]
-        || k.name
-        || k.template
-        || k.program?.name
-        || k.address;
+      const childName = subRowName(k, paneAgent ? namesByAddress : null);
       rows.push({
         address: k.address,
         a: paneAgent,

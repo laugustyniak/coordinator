@@ -8,7 +8,7 @@ import { leadPanes, title } from "./tab-names.js";
 import { headerButton, initNewMenu, loadPrograms, newMenu } from "./new-agent.js";
 import { OTHER_TABS_GROUP, continued, otherTabs, splitTabs, tabRow, tabsSection, treeLines } from "./other-tabs.js";
 import { LABEL, palette, indexOf, nextIndex } from "./colors.js";
-import { buildTree } from "./grouping.js";
+import { buildTree, subRowName } from "./grouping.js";
 import { initJumper, jumpRowsFor, jumpTo, renderJumper } from "./jumper.js";
 import { agentsWithWaitingAsIdle, waitingAsIdle } from "./waiting.js";
 import { v_flex, h_flex, ScrollHandle } from "gpui-base";
@@ -336,7 +336,7 @@ export default class Agents extends View {
     return buildTree(all, addr, lead);
   }
 
-  subRow(t, s, shown, compact) {
+  subRow(t, s, shown, compact, namesByAddress = null) {
     const k = s.t;
     const st = kidStatus(k, this.listed);
     const on = k.address === shown;
@@ -359,7 +359,7 @@ export default class Agents extends View {
       .on_click(() => (this.listed.has(k.address) ? run("pane.focus", { terminal: k.address }) : this.peek(k.address)))
       .children(treeLines(t, s.lines))
       .when(Boolean(pic), el => el.child(div().mr(8).child(pic)))
-      .child(this.nameCell(t, k.address, k.name || k.template || k.program?.name || k.address, bright ? t.foreground : t.muted))
+      .child(this.nameCell(t, k.address, subRowName(k, namesByAddress), bright ? t.foreground : t.muted))
       .child(st === "blocked" ? blockedDot : this.status(t, { status: st }, compact));
   }
 
@@ -408,6 +408,7 @@ export default class Agents extends View {
     const { list, pinned, rest, rankOf } = this.ordered(all, collapsed);
     setAgentOrder(list.map((a) => a.address));
 
+    const names = this.names(every);
     const { ownedBy, rest: unownedTabs } = collapsed ? { ownedBy: new Map(), rest: [] } : splitTabs(otherTabs(), pinned);
     const withKids = (a, i) => {
       const subs = collapsed ? [] : this.tree(all, a.address);
@@ -419,7 +420,7 @@ export default class Agents extends View {
         this.tabsOpen.has(a.address) ? this.tabsOpen.delete(a.address) : this.tabsOpen.add(a.address);
         cx.notify();
       };
-      return [r, ...shownSubs.map((s) => this.subRow(t, s, shown, byPriority)), ...(tabs ? tabsSection(t, tabs, this.tabsOpen.has(a.address), toggle) : [])];
+      return [r, ...shownSubs.map((s) => this.subRow(t, s, shown, byPriority, names)), ...(tabs ? tabsSection(t, tabs, this.tabsOpen.has(a.address), toggle) : [])];
     };
 
     // Folds or opens an agent's sub-agents. With Option, every agent's, to match the one clicked.
@@ -434,7 +435,6 @@ export default class Agents extends View {
       cx.notify();
     };
 
-    const names = this.names(list);
     const dragging = Boolean(this.dragged);
     const pinnedIndex = (address) => pinned.findIndex((a) => a.address === address);
     // Moves a pinned agent to where another one is, keeping the saved places of pinned agents not shown now.
