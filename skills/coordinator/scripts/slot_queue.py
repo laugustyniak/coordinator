@@ -2,7 +2,7 @@
 """
 The line of coordinators waiting for a global delegate slot.
 
-  slot_queue.py                               print the line, the free slots and open turns
+  slot_queue.py                               print the line, the free slots, open turns and who holds the slots
   slot_queue.py --order DOMAIN [DOMAIN ...]   waiting domains named here go first, in this order
   slot_queue.py --order                       clear the order: first refusal decides again
   slot_queue.py --leave [--domain DOMAIN]     this coordinator no longer waits
@@ -40,6 +40,7 @@ import fcntl
 import json
 import sys
 import time
+from collections import Counter
 from contextlib import contextmanager
 from pathlib import Path
 
@@ -61,6 +62,7 @@ LOG_TAIL_BYTES = 4 * 1024 * 1024
 JOINS_THE_LINE = {"refused: global_cap", "refused: queue"}
 SETTLED = {"idle", "done", "blocked", "error"}
 COORDINATOR_PREFIX = "coordinator-"
+NAMES_SHOWN_PER_DOMAIN = 3
 
 
 def record(entry: dict) -> None:
@@ -79,6 +81,10 @@ def log_lock():
     with open(f"{LOG}.lock", "a") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX)
         yield
+
+
+def agent_name(agent: dict) -> str:
+    return agent.get("name") or agent["address"]
 
 
 def seconds(text) -> float | None:
@@ -187,10 +193,26 @@ class Slots:
             except (OSError, fleet.CheckError):
                 self.members[domain] = []
         owner = {m["agent"]["address"]: d for d, ms in self.members.items() for m in ms}
-        counted = [a for a in herd.agents
-                   if a.get("role") != "coordinator" and (a.get("domain") or a["address"] in owner)]
+        named_in = Counter(m["agent"]["address"] for ms in self.members.values() for m in ms)
+
+        def in_no_single_domain(agent: dict) -> bool:
+            return not agent.get("domain") and named_in[agent["address"]] > 1
+
+        candidates = [a for a in herd.agents if a.get("role") != "coordinator"]
+        counted = [a for a in candidates if a.get("domain") or a["address"] in owner]
         working = {a["address"] for a in counted if is_working(a)}
-        self.held: dict[str, str | None] = {}
+        self.now = now
+        self.working_by_domain: dict[str, list[str]] = {}
+        self.unattributed: list[str] = []
+        for agent in counted:
+            if agent["address"] not in working:
+                continue
+            if in_no_single_domain(agent):
+                self.unattributed.append(agent_name(agent))
+            else:
+                self.working_by_domain.setdefault(agent.get("domain") or owner[agent["address"]], []).append(agent_name(agent))
+        self.uncounted = [agent_name(a) for a in candidates if a not in counted and is_working(a)]
+        self.held: dict[str, dict] = {}
         for entry in entries:
             name = entry.get("delegate")
             if not name or now - entry["at"] >= HOLD_SECONDS:
@@ -198,7 +220,8 @@ class Slots:
             agent = fleet.find_agent(herd.agents, name)
             key = agent["address"] if agent else name
             if entry.get("decision") == "allowed" and key not in working:
-                self.held[key] = domain_of(entry)
+                self.held[key] = dict(domain=domain_of(entry), name=agent_name(agent) if agent else name, since=entry["at"],
+                                      reason="send allowed" if entry.get("to") else "start allowed", unattributed=False)
             elif entry.get("decision") == "sent" and entry.get("sent") is False:
                 self.held.pop(key, None)
         for agent in counted:
@@ -206,7 +229,9 @@ class Slots:
             settled_lately = (agent["address"] not in working and agent.get("status") in SETTLED and since is not None
                               and now - since.timestamp() < HOLD_SECONDS)
             if settled_lately:
-                self.held.setdefault(agent["address"], agent.get("domain") or owner.get(agent["address"]))
+                self.held.setdefault(agent["address"], dict(
+                    domain=agent.get("domain") or owner.get(agent["address"]), name=agent_name(agent),
+                    since=since.timestamp(), reason="settled", unattributed=in_no_single_domain(agent)))
         self.working = len(working)
         self.occupied = len(working) + len(self.held)
         self.free = self.limit - self.occupied
@@ -248,7 +273,7 @@ class Slots:
         return domain in self.line and self.may_add(domain)
 
     def holds_slot_for(self, domain: str, agent: dict) -> bool:
-        return self.held.get(agent["address"]) == domain
+        return (self.held.get(agent["address"]) or {}).get("domain") == domain
 
 
 class SlotWatch:
@@ -292,9 +317,67 @@ def clock(at: float) -> str:
     return time.strftime("%m-%d %H:%M", time.localtime(at))
 
 
+def ordinal(n: int) -> str:
+    return f"{n}{'th' if n % 100 in (11, 12, 13) else {1: 'st', 2: 'nd', 3: 'rd'}.get(n % 10, 'th')}"
+
+
+def with_overflow(items: list[str], separator: str = ", ") -> str:
+    more = len(items) - NAMES_SHOWN_PER_DOMAIN
+    return separator.join(items[:NAMES_SHOWN_PER_DOMAIN]) + (f" +{more}" if more > 0 else "")
+
+
+def by_domain(groups: dict[str, list]) -> list[tuple[str, list]]:
+    return sorted(groups.items(), key=lambda item: (-len(item[1]), item[0]))
+
+
+def holders_of(slots: Slots) -> tuple[dict[str, list[str]], dict[str, list[str]]]:
+    """Working delegates' names by domain, and a line for each held slot, by domain."""
+    working = dict(slots.working_by_domain, **({"unattributed": slots.unattributed} if slots.unattributed else {}))
+    held: dict[str, list[str]] = {}
+    for hold in slots.held.values():
+        domain = "unattributed" if hold["unattributed"] or hold["domain"] is None else hold["domain"]
+        held.setdefault(domain, []).append(f"{hold['name']}, {hold['reason']} {max(0, int(slots.now - hold['since']))} s ago")
+    return working, held
+
+
+def holders(slots: Slots) -> list[str]:
+    working, held = holders_of(slots)
+    return [label + ", ".join(f"{d} {len(items)} ({with_overflow(items, separator)})" for d, items in by_domain(groups))
+            for label, groups, separator in (("working   ", working, ", "), ("held      ", held, "; ")) if groups]
+
+
+def own_state(slots: Slots, domain: str) -> str:
+    if domain in slots.turns:
+        return f"You hold a turn until {time.strftime('%H:%M', time.localtime(slots.turns[domain] + TURN_SECONDS))}: run the queued step now."
+    if domain in slots.skipped:
+        return f"You wait, skipped: {slots.skipped[domain]}."
+    if domain in slots.waits:
+        return f"You wait {ordinal(slots.ahead(domain) + 1)}. Your watcher prints slot free. Do not run the check again."
+    return "No free slot. A start now is refused and puts you in line." if slots.free <= 0 else ""
+
+
+def summary(slots: Slots, domain: str) -> str:
+    """One line: the count, the domains that hold the slots, and what that means for this domain's next start."""
+    working, held = holders_of(slots)
+    parts = [f"Global slots: {slots.working} of {slots.limit} working, {len(slots.held)} held, {max(0, slots.free)} free."]
+    parts += [f"{label}: " + ", ".join(f"{d} {len(items)}" for d, items in by_domain(groups)) + "."
+              for label, groups in (("Working", working), ("Held", held)) if groups]
+    return " ".join(parts + [own_state(slots, domain)]).strip()
+
+
+def status_line(herd: fleet.Fleet, domain: str) -> str:
+    try:
+        now = time.time()
+        return summary(Slots(herd, read_entries(now), now), domain)
+    except Exception as error:
+        return f"Global slots: unknown ({type(error).__name__}: {error})"
+
+
 def described(slots: Slots) -> list[str]:
-    lines = [f"{slots.working} of {slots.limit} delegates working globally, {len(slots.held)} slots held · "
+    held = len(slots.held)
+    lines = [f"{slots.working} of {slots.limit} delegates working globally, {held} {'slot' if held == 1 else 'slots'} held · "
              f"{max(0, slots.free)} free"]
+    lines += holders(slots)
     for domain, turn in sorted(slots.turns.items(), key=lambda item: item[1]):
         lines.append(f"turn      {domain}  until {clock(turn + TURN_SECONDS)}")
     for position, domain in enumerate(slots.line, 1):
@@ -305,6 +388,9 @@ def described(slots: Slots) -> list[str]:
         lines.append("no coordinator waits")
     if slots.order:
         lines.append(f"order: {', '.join(slots.order)}")
+    if slots.uncounted:
+        lines.append(f"not counted  {len(slots.uncounted)} working without a fleet.domain label or a notes entry "
+                     f"({with_overflow(slots.uncounted)})")
     return lines
 
 

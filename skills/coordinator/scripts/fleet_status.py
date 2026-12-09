@@ -68,6 +68,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import config  # noqa: E402
 import fleet  # noqa: E402
 import inbox_state  # noqa: E402
+import slot_queue  # noqa: E402
 from fleet import CheckError, age, parse_time, repo_of  # noqa: E402
 from pr_waits import waits_on  # noqa: E402
 from resume import after_compaction_text, resume_text  # noqa: E402
@@ -222,7 +223,8 @@ def collect(args: argparse.Namespace, quick: bool = False) -> dict:
         slug: {pr["headRefName"]: pr["number"] for pr in prs if pr["state"] == "OPEN"}
         for slug, prs in pull_requests.items()
     }
-    return dict(now=now, domain=domain, coordinator=coordinator, delegates=delegates, asks=asks, findings=findings,
+    slots = None if quick else slot_queue.status_line(herd, domain)
+    return dict(now=now, domain=domain, coordinator=coordinator, delegates=delegates, asks=asks, findings=findings, slots=slots,
                 backlog_only=backlog_only, unnamed=unnamed, repos=sorted(pull_requests), open_branches=open_branches)
 
 
@@ -283,6 +285,8 @@ def render(state: dict) -> str:
         + (f" {counted(len(state['findings']), 'finding sits', 'findings sit')} in delegates' inboxes."
            if state["findings"] else ""),
     ]
+    if state["slots"]:
+        out.insert(1, state["slots"])
     if not state["coordinator"]:
         out.append(f"No terminal is labelled as the coordinator for {state['domain']}.")
 
