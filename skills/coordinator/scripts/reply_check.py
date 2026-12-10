@@ -32,7 +32,9 @@ skeleton gave. Without such a skeleton, this part is skipped.
 
 A report up has three lines and nothing else. "Needs the user" must agree with
 the sending terminal's inbox.needs-you label (read with `hc get`): "no" fails
-when the label is above 0, and "yes" fails when it is 0. The sending terminal
+when the label is above 0. "yes" is never failed by the label, because a child
+sends an ask for another domain to its meta-coordinator, not to its own inbox.
+The sending terminal
 is the one --terminal names, else the one in the <hc from="..."> tag that
 starts a line of the report, else HC_TERMINAL_ID, for a child that checks its
 own draft. A label or terminal that cannot be read is noted and does not fail
@@ -200,12 +202,9 @@ def needs_you_label(terminal: str | None) -> tuple[int | None, str | None]:
         return None, f"terminal {terminal}'s {NEEDS_YOU_LABEL} label could not be read: {error}"
 
 
-def label_problems(needs: str, count: int, terminal: str) -> list[str]:
-    says_yes = needs.lower().startswith("yes")
-    if not says_yes and count > 0:
+def label_problems(count: int, terminal: str) -> list[str]:
+    if count > 0:
         return [f'"Needs the user: no" but terminal {terminal}\'s {NEEDS_YOU_LABEL} label shows {count}: its inbox holds something for the user']
-    if says_yes and count == 0:
-        return [f'"Needs the user: yes" but terminal {terminal}\'s {NEEDS_YOU_LABEL} label shows 0: its inbox holds nothing for the user']
     return []
 
 
@@ -233,12 +232,12 @@ def check_report(text: str, terminal: str | None = None) -> list[str]:
     needs = found.get("Needs the user")
     if needs and not NEEDS_THE_USER_VALUE.match(needs):
         problems.append('"Needs the user:" must say "no", or "yes," and then the ask')
-    elif needs:
+    elif needs and needs.lower().startswith("no"):
         count, unreadable = needs_you_label(sender)
         if count is None:
             print(f"reply_check: note: \"Needs the user\" was not compared with the {NEEDS_YOU_LABEL} label: {unreadable}")
         else:
-            problems += label_problems(needs, count, sender)
+            problems += label_problems(count, sender)
     if extra:
         problems.append(f"the report has {len(extra)} line{'s' if len(extra) != 1 else ''} beyond its three: {extra[0][:60]}")
     return problems
