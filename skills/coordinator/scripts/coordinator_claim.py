@@ -4,6 +4,7 @@ from __future__ import annotations
 import json
 import subprocess
 
+import config
 import fleet
 from fleet import CheckError, COMMAND_TIMEOUT_SECONDS, run
 
@@ -95,12 +96,17 @@ def claim_terminal(
     *,
     label: str,
     explicit_name: bool = False,
-    pin: bool = False,
+    pin: bool | None = None,
 ) -> int:
-    """Claim `address` as `domain`'s coordinator and keep or assign a clear name."""
+    """Claim `address` as `domain`'s coordinator and keep or assign a clear name.
+
+    `pin` None follows the `herdr.pin_coordinator` setting.
+    """
     if not address:
         print("not inside a Herdr terminal; skipped terminal labels")
         return 0
+    if pin is None:
+        pin = config.effective_config(domain)["herdr"]["pin_coordinator"]
     existing = _terminal_labels(address)
     located = _tab_for_terminal(address)
     inbox_title = label

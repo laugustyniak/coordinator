@@ -52,8 +52,9 @@ leaves out.
 3. Claim your terminal as this domain's coordinator with
    `scripts/coordinator_restart.py claim <domain>` (pass `--name <label>` to
    override the title). It sets `fleet.role=coordinator`,
-   `fleet.domain=<domain>`, and `inbox.title`, and renames an unnamed Herdr
-   tab without overwriting a tab the user already named. The fleet scripts
+   `fleet.domain=<domain>`, and `inbox.title`, pins the tab unless the
+   `herdr.pin_coordinator` setting is false or you pass `--no-pin`, and
+   renames an unnamed Herdr tab without overwriting a tab the user already named. The fleet scripts
    and Inbox find you by these labels.
 4. Match the status table's delegates and `hc ls` against the handles in
    Open, by terminal name or session id. Sessions the user started

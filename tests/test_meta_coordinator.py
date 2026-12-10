@@ -202,7 +202,7 @@ esac
         self.assertEqual(res1.returncode, 0, res1.stdout + res1.stderr)
         log1 = run_log.read_text()
         self.assertIn('herdr-app do tab.rename {"id": "tb1", "name": "Web App"}', log1)
-        self.assertIn("hc label t1 fleet.role=coordinator fleet.domain=web-app inbox.title=Web App", log1)
+        self.assertIn("hc label t1 fleet.role=coordinator fleet.domain=web-app inbox.title=Web App herdr.pinned=1", log1)
 
         # 2) Already named tab ("Custom Workspace") -> preserves tab name & sets inbox.title=Custom Workspace
         run_log.write_text("")
@@ -234,6 +234,27 @@ esac
         self.assertIn('tab.rename {"id": "tb2", "name": "Api"}', log3)
         self.assertIn("inbox.title=Api", log3)
         self.assertNotIn("herdr.pinned", log3)
+
+        run_log.write_text("")
+        term_get.write_text(json.dumps({"address": "t1", "labels": {}}))
+        res_no_pin = self.sb.run_script(
+            COORD_SCRIPTS / "coordinator_restart.py", "claim", "web-app", "--no-pin",
+            env_extra={"HOME": str(self.sb.root), "HC_TERMINAL_ID": "t1"},
+        )
+        self.assertEqual(res_no_pin.returncode, 0, res_no_pin.stdout + res_no_pin.stderr)
+        self.assertNotIn("herdr.pinned", run_log.read_text())
+
+        config = json.loads(self.sb.config_path.read_text())
+        self.sb.config_path.write_text(json.dumps({**config, "herdr": {"pin_coordinator": False}}))
+        for flags, pinned in (([], False), (["--pin"], True)):
+            run_log.write_text("")
+            res_configured = self.sb.run_script(
+                COORD_SCRIPTS / "coordinator_restart.py", "claim", "web-app", *flags,
+                env_extra={"HOME": str(self.sb.root), "HC_TERMINAL_ID": "t1"},
+            )
+            self.assertEqual(res_configured.returncode, 0, res_configured.stdout + res_configured.stderr)
+            self.assertEqual("herdr.pinned=1" in run_log.read_text(), pinned)
+        self.sb.config_path.write_text(json.dumps(config))
 
         # 4) Missing HC_TERMINAL_ID exits cleanly with 0
         res4 = self.sb.run_script(
