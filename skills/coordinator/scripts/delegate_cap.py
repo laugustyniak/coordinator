@@ -121,6 +121,7 @@ def main() -> int:
         )
         if args.to and target is None:
             raise CheckError(f"no live agent named {args.to} in hc ls")
+        fleet.check_runtime((target or {}).get("runtime"))
     except (CheckError, OSError, KeyError, json.JSONDecodeError) as error:
         print(f"delegate_cap: {error}", file=sys.stderr)
         return 2

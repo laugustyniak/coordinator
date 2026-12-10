@@ -1,4 +1,4 @@
-"""Tests for durable assignment records, Runtime seam, and fail-closed sweep."""
+"""Tests for durable assignment records and fail-closed sweep."""
 from __future__ import annotations
 
 import json

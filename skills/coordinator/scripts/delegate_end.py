@@ -179,6 +179,7 @@ def end(herd: fleet.Fleet, domain: str, target: str, now: dt.datetime, relayed: 
     if not relayed:
         refuse_unrelayed(herd, domain, agent, name, inbox_enabled=effective["inbox"] != "off")
 
+    fleet.check_runtime(agent.get("runtime"))
     slug, branch, _, _ = fleet.repo_of(agent["cwd"], herd.checkouts)
     session_id = fleet.session_of(agent)
     terminal_text = fleet.run(["hc", "read", "--lines", "80", agent["address"]])
@@ -229,6 +230,7 @@ def resume(herd: fleet.Fleet, domain: str, name: str) -> int:
         existing = assignments.find_assignment(session=record["session"])
         existing_addr = (existing.get("handle") or {}).get("address") if existing else None
         if existing is None or existing_addr != live["address"]:
+            fleet.check_runtime(live.get("runtime") or record.get("runtime"))
             coordinator = herd.coordinator_of(domain)
             handle = {
                 "address": live["address"],

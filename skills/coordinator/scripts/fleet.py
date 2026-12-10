@@ -385,6 +385,12 @@ def end_terminal(address: str) -> None:
     run(["hc", "rm", address])
 
 
+def check_runtime(named: str | None) -> None:
+    """Refuse an assignment record that names a runtime these scripts do not drive: only Herdr is driven."""
+    if named and named not in ("auto", "herdr"):
+        raise CheckError(f"runtime {named!r} is not implemented yet; only 'herdr' and 'auto' are available in this build")
+
+
 def start_delegate(name: str, cwd: str, tab_label: str, labels: dict[str, str], program: list[str],
                    coordinator: dict) -> tuple[dict, dict]:
     """Start a delegate in a new tab in its coordinator's space, as the coordinator's child.
