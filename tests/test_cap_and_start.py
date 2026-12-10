@@ -55,6 +55,16 @@ class TestDelegateCap(unittest.TestCase):
         self.assertIn("working  d9 t5", res.stdout)
         self.assertIn("1 of 3 working", res.stdout)
 
+    def test_without_hc_status_prints_the_notes_and_the_cap_check_refuses(self):
+        no_hc = {"PATH": f"{self.sb.bin_dir}:/usr/bin:/bin", "HC_TERMINAL_ID": "t1", "HOME": str(self.sb.root)}
+        status = self.sb.run_script(COORD_SCRIPTS / "fleet_status.py", "--resume", "demo", env_extra=no_hc)
+        self.assertEqual(status.returncode, 0, status.stdout + status.stderr)
+        self.assertIn("## Boundary\nOwns.", status.stdout)
+        self.assertIn("the fleet is not shown", status.stdout)
+        cap = self.sb.run_script(COORD_SCRIPTS / "delegate_cap.py", "--domain", "demo", env_extra=no_hc)
+        self.assertEqual(cap.returncode, 2, cap.stdout + cap.stderr)
+        self.assertNotIn("ALLOWED", cap.stdout)
+
     def test_send_allowed_when_target_already_working_and_refused_for_idle_at_cap(self):
         send_log = self.sb.root / "sends.log"
         self.sb.write_stub("hc", f'echo "$@" >> "{send_log}"\necho "{{\\"ok\\":true}}"\n')

@@ -14,8 +14,8 @@ exact command or click, and wait until they say it is done.
 | Tool | What it does | Needed |
 |---|---|---|
 | Coordinator skills | `/coordinator`, `/coordinator-setup` and `fleet-sweep`, from this repo | yes |
-| herdr-core (`hc`) | Runs each agent session in a terminal that stays alive | yes for `/coordinator`; `fleet-sweep` works standalone |
-| Herdr app | Shows every session, with delegates nested under their coordinator | yes for `/coordinator`; `fleet-sweep` works standalone |
+| herdr-core (`hc`) | Runs each agent session in a terminal that stays alive | yes to start delegates; without it a coordinator still reads its notes and status, and `fleet-sweep` works |
+| Herdr app | Shows every session, with delegates nested under their coordinator | yes to start delegates; without it a coordinator still reads its notes and status, and `fleet-sweep` works |
 | Inbox plugin | One pane for every question, task and finding across sessions | recommended |
 | Coordinator layout | Herdr layout with pinned coordinators first, inbox counts and colored agent tiles | optional |
 

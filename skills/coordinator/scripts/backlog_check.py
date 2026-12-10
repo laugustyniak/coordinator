@@ -42,6 +42,9 @@ A CHECK line is something to put back unless it is finished or answered:
   - the session id of a delegate this domain ended with delegate_end.py
   - a repo the notes no longer link or name
 
+Without hc on PATH, --before and --since list no live delegate, say so in
+one line, and check everything else.
+
 Every form also prints a CHECK line for each local path outside Done that
 no longer exists, and for a second file that the scripts do not read
 because the notes file still has its own Done section. A local path starts
@@ -293,7 +296,10 @@ def main() -> int:
             else:
                 before = texts_at_commit(files, args.since)
             ledger = Path(args.ledger).expanduser().read_text() if args.ledger else ""
-            lost, check = compared_with(fleet.Fleet(args.terminals), args.domain, before, notes.whole, ledger)
+            herd, not_shown = fleet.fleet_to_print(args.terminals)
+            if not_shown:
+                print(f"{not_shown} No LOST line checks a live delegate's session.")
+            lost, check = compared_with(herd, args.domain, before, notes.whole, ledger)
             for item in lost:
                 print(f"LOST  {item}")
             for item in check:

@@ -29,6 +29,7 @@ import json
 import os
 import pwd
 import re
+import shutil
 import subprocess
 import time
 import uuid
@@ -50,6 +51,7 @@ from claude_transcripts import (
 )
 from config import CONFIG, CONFIG_FILE
 from notes_files import NOTES_DIR, DomainFiles, domain_files, domains_in, open_and_later, section_text, why_not_a_domain
+from repos import backlog_repos, boundary_repos, git, names_pull_request, repo_of
 import terminal_snapshot
 from fleet_sessions import ENDED_DIR, ended_record_path, ended_records, session_of, session_of_process
 from terminal_fields import label_count, session_in_arguments, status_since
@@ -82,14 +84,6 @@ def run(command: list[str], cwd: str | None = None) -> str:
     if proc.returncode != 0:
         raise CheckError(f"{' '.join(command[:4])}: {(proc.stderr or proc.stdout).strip()[:300]}")
     return proc.stdout
-
-
-def git(cwd: str, *args: str) -> str | None:
-    try:
-        proc = subprocess.run(["git", "-C", cwd, *args], capture_output=True, text=True, timeout=COMMAND_TIMEOUT_SECONDS)
-    except (OSError, subprocess.TimeoutExpired):
-        return None
-    return proc.stdout.strip() if proc.returncode == 0 else None
 
 
 def age(since: dt.datetime | None, now: dt.datetime) -> str:
@@ -208,55 +202,6 @@ def label_parts(label: str) -> tuple[str, str] | None:
     return (match.group(1).strip().lower().replace(" ", "-"), match.group(2)) if match else None
 
 
-def repo_of(cwd: str, cache: dict[str, tuple]) -> tuple[str | None, str | None, str | None, str | None]:
-    """The repo's owner/name, the checked-out branch, the commit when no branch is
-    checked out, and what stopped the lookup, for the Git checkout at cwd."""
-    if cwd not in cache:
-        slug = branch = commit = problem = None
-        if not cwd or not Path(cwd).is_dir():
-            problem = f"its folder is gone: {cwd or 'none recorded'}"
-        elif git(cwd, "rev-parse", "--git-dir") is None:
-            problem = f"not a Git checkout: {cwd}"
-        else:
-            remotes = (git(cwd, "remote") or "").split()
-            remote = "origin" if "origin" in remotes else (remotes[0] if remotes else None)
-            url = git(cwd, "remote", "get-url", remote) if remote else None
-            match = re.search(r"[:/]([^/:\s]+/[^/\s]+?)(?:\.git)?$", url or "")
-            slug = match.group(1) if match else None
-            if not slug:
-                problem = f"no remote with an owner/name URL: {cwd}"
-            branch = git(cwd, "rev-parse", "--abbrev-ref", "HEAD")
-            if branch in (None, "HEAD"):
-                branch, commit = None, git(cwd, "rev-parse", "HEAD")
-                problem = problem or f"no branch checked out at {cwd}"
-        cache[cwd] = (slug, branch, commit, problem)
-    return cache[cwd]
-
-
-def boundary_repos(text: str, cache: dict[str, tuple]) -> set[str]:
-    """Repos of the checkouts the backlog's Boundary names by their top folder."""
-    slugs = set()
-    for path in set(re.findall(r"(?<![\w.])(?:~|/)[\w./-]+", section_text(text, "## Boundary"))):
-        folder = os.path.realpath(os.path.expanduser(path.rstrip("./")))
-        is_checkout = Path(folder).is_dir() and git(folder, "rev-parse", "--show-toplevel") == folder
-        slug = repo_of(folder, cache)[0] if is_checkout else None
-        if slug:
-            slugs.add(slug)
-    return slugs
-
-
-def backlog_repos(text: str, cache: dict[str, tuple]) -> set[str]:
-    """Repos the backlog links a pull request in, and the checkouts its Boundary names by their top folder."""
-    return set(re.findall(r"github\.com/([\w.-]+/[\w.-]+)/pull/\d+", text)) | boundary_repos(text, cache)
-
-
-def names_pull_request(text: str, slug: str, number: int, needs_link: bool) -> bool:
-    """A link to the pull request, or a bare #<number> when no other repo of the domain has that number open."""
-    if re.search(rf"{re.escape(slug)}/pull/{number}(?!\d)", text):
-        return True
-    return not needs_link and bool(re.search(rf"(?<![\w/])#{number}(?!\d)", text))
-
-
 class Fleet:
     """The live agents and each domain's notes files, found once."""
 
@@ -322,6 +267,24 @@ class Fleet:
 
     def repos_of(self, domain: str) -> set[str]:
         return self.repos_worked_in(domain) | backlog_repos(self.text(domain), self.checkouts)
+
+
+FLEET_NOT_SHOWN = "hc is not on PATH, so the fleet is not shown: no live delegate is listed."
+
+
+def hc_on_path() -> bool:
+    return shutil.which("hc") is not None
+
+
+def fleet_to_print(terminals_file: str | None = None) -> tuple[Fleet, str]:
+    """The fleet for a script that only prints, and FLEET_NOT_SHOWN when hc is not on PATH, which leaves it empty.
+
+    delegate_cap.py and delegate_start.py build Fleet(), which fails without
+    hc, so no delegate starts while the running ones cannot be counted.
+    """
+    if terminals_file or hc_on_path():
+        return Fleet(terminals_file), ""
+    return Fleet(agents=[]), FLEET_NOT_SHOWN
 
 
 # herdr-core starts terminals with its own environment, not the user's. A login
