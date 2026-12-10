@@ -26,10 +26,11 @@ Reuse the script directory beside `/coordinator` (`../coordinator/scripts/`, or
    backticks. `scripts/reply_skeleton.py` reads that list, plus the
    coordinators nested under you, to find your children. A domain named
    anywhere else, such as Open, is not a child.
-2. Claim and pin your terminal so Herdr and Inbox nest child fleets under you
-   and name unnamed tabs clearly:
+2. Claim your terminal so Herdr and Inbox nest child fleets under you and name
+   unnamed tabs clearly. The claim pins the terminal when `herdr.pin_coordinator`
+   is true:
    ```sh
-   scripts/coordinator_restart.py claim <portfolio> --pin
+   scripts/coordinator_restart.py claim <portfolio>
    ```
 3. Inspect existing coordinators and live agents with `hc ls` and
    `scripts/config_ctl.py --show`. Start any needed child domain coordinator
