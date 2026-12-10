@@ -63,6 +63,14 @@ export function resolvedParents(all) {
   return { live, parentOf };
 }
 
+// Coordinators among the live terminals: those labeled fleet.role=coordinator, and any
+// terminal another live terminal nests under.
+export function coordinatorAddresses(all) {
+  const { live, parentOf } = resolvedParents(all);
+  const labeled = live.filter((t) => t.labels?.["fleet.role"] === "coordinator").map((t) => t.address);
+  return new Set([...labeled, ...parentOf.values()]);
+}
+
 export function buildTree(all, rootAddr, lead = [], context = null) {
   let ctx = context;
   if (!ctx) {
@@ -128,6 +136,7 @@ export function buildJumpRows({
   needsUserFn,
 }) {
   const terminalOf = new Map((all ?? []).map((t) => [t.address, t]));
+  const coordinators = coordinatorAddresses(all);
   const rows = [];
   for (const a of topAgents ?? []) {
     const topTerminal = terminalOf.get(a.address) ?? null;
@@ -161,6 +170,7 @@ export function buildJumpRows({
         pane: childPane,
         name: childName,
         isChild: true,
+        isCoordinator: coordinators.has(k.address),
         hasPane: Boolean(childPane),
         parentName: topName,
         parentAddress: a.address,
@@ -202,7 +212,7 @@ export function buildJumpRowElement(r, i, {
   const nameColor = focusedRow || needsUser(status, labels) || status === "blocked" ? t.foreground : t.muted;
   const machine = address.includes("/") ? address.split("/")[0] : null;
   const color = palette(t)[indexOf(labels?.[LABEL])];
-  const pic = isChild ? icon(r.t?.program, 13, nameColor, true) : null;
+  const pic = isChild ? icon(r.t?.program, 13, nameColor, !r.isCoordinator) : null;
   const hint = isChild ? (hasPane ? parentName : `${parentName} · peek`) : machine;
   return h_flex()
     .id(`jump-${address}`)

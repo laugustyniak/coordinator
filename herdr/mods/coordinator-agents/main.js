@@ -8,7 +8,7 @@ import { leadPanes, title } from "./tab-names.js";
 import { headerButton, initNewMenu, loadPrograms, newMenu } from "./new-agent.js";
 import { OTHER_TABS_GROUP, continued, otherTabs, splitTabs, tabRow, tabsSection, treeLines } from "./other-tabs.js";
 import { LABEL, palette, indexOf, nextIndex } from "./colors.js";
-import { buildTree, subRowName } from "./grouping.js";
+import { buildTree, coordinatorAddresses, subRowName } from "./grouping.js";
 import { initJumper, jumpRowsFor, jumpTo, renderJumper } from "./jumper.js";
 import { agentsWithWaitingAsIdle, waitingAsIdle } from "./waiting.js";
 import { v_flex, h_flex, ScrollHandle } from "gpui-base";
@@ -341,7 +341,7 @@ export default class Agents extends View {
     const st = kidStatus(k, this.listed);
     const on = k.address === shown;
     const bright = on || needsUser(this.listed.get(k.address) ?? k.status, this.labelsOf.get(k.address));
-    const pic = icon(k.program, 14, bright ? t.foreground : t.muted, true);
+    const pic = icon(k.program, 14, bright ? t.foreground : t.muted, !this.coordinators.has(k.address));
     // A sub-agent's questions go to its coordinator, so a blocked sub-agent gets a plain dot, never "Needs you".
     const blockedDot = div().size(7).mx(3).flex_none().rounded(4).bg(t.blocked);
     return h_flex()
@@ -397,6 +397,7 @@ export default class Agents extends View {
     this.migratePins(all);
     this.colorOf = this.ensureColors(every);
     this.labelsOf = new Map(all.map((x) => [x.address, x.labels ?? {}]));
+    this.coordinators = coordinatorAddresses(all);
     const shown = focused()?.agent;
     // The agent on screen keeps its row marked while a mod pane beside it, such as the inbox, holds the keyboard.
     const focusedAgent = every.find((a) => a.focused);
