@@ -213,6 +213,7 @@ def agent_snapshot(names, agents, seen, clock, ended=(), saved_inbox=None, inbox
             snap[name] = {"present": False, "ended": was_ended(name, was, ended), "session": was.get("session")}
             continue
         status = a["status"]
+        has_worked = bool(was.get("worked", "status" in was)) or status == "working" or bool(a["turn"])
         turn_ended = status in SETTLED and (a["turn"] != was.get("turns") or was.get("status") not in SETTLED)
         still_running = a.get("still_running") or ""
         if turn_ended or "responded" not in was:
@@ -241,6 +242,7 @@ def agent_snapshot(names, agents, seen, clock, ended=(), saved_inbox=None, inbox
             "present": True,
             "status": status,
             "turns": a["turn"],
+            "worked": has_worked,
             "asks": a["inbox_asks"] if inbox_enabled else 0,
             "inbox": f"{a['inbox_asks']} · {a['inbox_status']}" if inbox_enabled else "",
             "report": path,
@@ -279,7 +281,9 @@ def agent_events(old, new):
             continue
         became_settled = now["status"] in SETTLED and was.get("status") not in SETTLED
         turn_ended = now["status"] in SETTLED and (now["turns"] != was.get("turns") or became_settled)
-        if turn_ended and (now["status"] in ("blocked", "error") or not only_compacted(was, now)):
+        idle_before_first_work = now["status"] == "idle" and not now.get("worked", True)
+        if turn_ended and not idle_before_first_work and (
+                now["status"] in ("blocked", "error") or not only_compacted(was, now)):
             yield f"settled {name} {now['status']}{findings_note(now.get('findings'))}"
         if now["stuck"] and not was.get("stuck"):
             yield f"unknown {name}"
