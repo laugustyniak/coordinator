@@ -55,8 +55,8 @@ def _check_exit_zero(cmd: list[str]) -> bool:
         return False
 
 
-def _app_installed(cli_name: str | None, bundle_name: str) -> dict:
-    cli_path = shutil.which(cli_name) if cli_name else None
+def _app_installed(cli_name: str, bundle_name: str) -> dict:
+    cli_path = shutil.which(cli_name)
     candidates = [
         Path(f"/Applications/{bundle_name}.app"),
         Path.home() / "Applications" / f"{bundle_name}.app",
@@ -96,7 +96,6 @@ def detect_environment(config_path: Path) -> dict:
     tmux_info = _probe_tool("tmux", ("-V",))
     gh_info = _probe_tool("gh")
     herdr_app = _app_installed("herdr-app", "Herdr")
-    vignette_app = _app_installed(None, "Vignette")
 
     claude_agents_supported = bool(claude_info["installed"] and _check_exit_zero([claude_info["path"], "agents", "--help"]))
     gh_authenticated = bool(gh_info["installed"] and _check_exit_zero([gh_info["path"], "auth", "status"]))
@@ -129,7 +128,6 @@ def detect_environment(config_path: Path) -> dict:
             "herdr_app": herdr_app,
             "tmux": tmux_info,
             "gh": {**gh_info, "authenticated": gh_authenticated},
-            "vignette": vignette_app,
         },
         "in_herdr_session": bool(os.environ.get("HC_TERMINAL_ID")),
         "inbox_stores": inbox_stores,

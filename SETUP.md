@@ -17,7 +17,6 @@ exact command or click, and wait until they say it is done.
 | herdr-core (`hc`) | Runs each agent session in a terminal that stays alive | yes for `/coordinator`; `fleet-sweep` works standalone |
 | Herdr app | Shows every session, with delegates nested under their coordinator | yes for `/coordinator`; `fleet-sweep` works standalone |
 | Inbox plugin | One pane for every question, task and finding across sessions | recommended |
-| Vignette | Screenshot tool that sends drawings to and from agent sessions; macOS 14 or later | optional |
 | Coordinator layout | Herdr layout with pinned coordinators first, inbox counts and colored agent tiles | optional |
 
 After linking the skills with `install.sh`, run `/coordinator-setup` in Claude Code (or `python3 ~/src/coordinator/skills/coordinator/scripts/config_ctl.py --detect`) for guided configuration of `~/.config/coordinator/config.json` and `instructions.md`.
@@ -183,26 +182,7 @@ It takes effect in new Claude Code sessions, and in open ones after
 `/reload-plugins`. Inside the Herdr app, the first `/inbox` offers to
 install its Herdr panel: tell them to press Install.
 
-## 5. Vignette (optional, macOS only)
-
-Ask whether they want it. If they do:
-
-```sh
-url=$(curl -fsSL https://api.github.com/repos/petekp/vignette/releases/latest \
-  | python3 -c 'import json,sys; print(next(a["browser_download_url"] for a in json.load(sys.stdin)["assets"] if a["name"].endswith(".dmg")))')
-curl -fL "$url" -o /tmp/Vignette.dmg
-hdiutil attach -nobrowse -quiet /tmp/Vignette.dmg -mountpoint /tmp/vignette-dmg
-cp -R /tmp/vignette-dmg/Vignette.app /Applications/ || { mkdir -p ~/Applications && cp -R /tmp/vignette-dmg/Vignette.app ~/Applications/; }
-hdiutil detach -quiet /tmp/vignette-dmg
-```
-
-If a command fails after the attach, still run the detach.
-
-Then ask them to open Vignette. Its first launch asks for a screenshot
-shortcut, folder access and Accessibility permission, and offers to add its
-Claude Code plugin. Those choices are theirs.
-
-## 6. The Coordinator layout (optional)
+## 5. The Coordinator layout (optional)
 
 Ask whether they want it. It is a Herdr layout from this repo. Its sidebar
 lists pinned coordinators first, in the order they drag them, with each
@@ -245,14 +225,14 @@ The files are copies, so `git pull` does not update them. When the top row
 says a newer version exists, follow "Updating" in `herdr/RECIPE.md`. It
 keeps the files they edited.
 
-## 7. Check it all
+## 6. Check it all
 
 Run `hc --version`, `claude plugin list`, and
 `~/src/coordinator/install.sh`, which prints "already linked" for each skill
 when it worked. If they added the sidebar, `herdr-app status` should show
 no mod errors. Report each result in one line.
 
-## 8. Hand over
+## 7. Hand over
 
 Tell them how to start, in these words or close to them:
 
