@@ -9,87 +9,73 @@ from tests.reply_case import ReplyFormatCase
 
 
 class TestReplyCheck(ReplyFormatCase):
-    SKELETON = ("### Needs you\nNothing new needs you.\n\n### Web · done\n{block}\n\n"
-                "### All domains\n- Web: done\n- iOS: idle\n")
+    REPLY = "- Web, done: {news}\n- iOS, idle: nothing new.\n"
 
-    def test_a_block_over_three_sentences_is_flagged_and_a_detail_path_counts_as_one(self):
-        three = self.check("reply", self.SKELETON.format(block="Levels work. The cap is untested. Detail: .scratch/a.b/RESULTS.md"))
+    def test_a_domain_line_over_three_sentences_is_flagged(self):
+        three = self.check("reply", self.REPLY.format(news="Levels work. The cap is untested. It reruns later."))
         self.assertEqual(three.returncode, 0, three.stdout)
-        four = self.check("reply", self.SKELETON.format(block="Levels work. The cap is untested. It reruns later. Detail: .scratch/a.md"))
+        four = self.check("reply", self.REPLY.format(news="Levels work. The cap is untested. It reruns later. Done."))
         self.assertEqual(four.returncode, 1)
-        self.assertIn('the "Web · done" block has 4 sentences; the most is 3', four.stdout)
+        self.assertIn('the "Web" line has 4 sentences; the most is 3', four.stdout)
 
-    def test_a_sentence_that_starts_in_lowercase_still_counts(self):
-        reply = self.SKELETON.format(block="Levels work. the cap is untested. it reruns later. Detail: .scratch/a.md")
+    def test_a_sentence_that_starts_in_lowercase_still_counts_and_an_abbreviation_does_not(self):
+        reply = self.REPLY.format(news="Levels work. the cap is untested. it reruns later. so it waits.")
         self.assertIn("has 4 sentences", self.check("reply", reply).stdout)
-        abbreviation = self.SKELETON.format(block="Levels work, e.g. the cap. Detail: .scratch/a.md")
+        abbreviation = self.REPLY.format(news="Levels work, e.g. the cap.")
         self.assertEqual(self.check("reply", abbreviation).returncode, 0)
 
-    def test_a_block_needs_a_detail_path(self):
-        flagged = self.check("reply", self.SKELETON.format(block="Levels work."))
-        self.assertIn('the "Web · done" block has no "Detail: <path>"', flagged.stdout)
+    def test_a_path_is_flagged_only_when_it_is_given_as_a_detail_line(self):
+        flagged = self.check("reply", self.REPLY.format(news="Levels work. Detail: .scratch/a.md"))
+        self.assertIn('the "Web" line has a "Detail:" path', flagged.stdout)
 
-    def test_the_reply_must_open_with_needs_you_and_end_with_the_roll_call(self):
-        reply = "### Web · done\nLevels work. Detail: a.md\n\n### Needs you\n1. Web: add a sample.\n"
-        flagged = self.check("reply", reply).stdout
-        self.assertIn('must open with "### Needs you"', flagged)
-        self.assertIn('does not end with "### All domains"', flagged)
+    def test_a_markdown_heading_is_flagged_and_so_is_text_that_is_not_a_domain_line(self):
+        flagged = self.check("reply", "### Web · done\nLevels work.\n\n- Web, idle: nothing new.\nAll domains are idle.\n").stdout
+        self.assertIn('"### Web · done" is a Markdown heading', flagged)
+        self.assertIn('"Levels work." is not a "- <Domain>, <state>: <news>" line', flagged)
+        self.assertIn('"All domains are idle." is not a', flagged)
 
-    def test_needs_you_items_are_numbered_in_order_may_have_blank_lines_and_never_follow_nothing_new(self):
-        roll_call = "\n### All domains\n- Web: idle\n"
-        skipped = "### Needs you\n1. Web: one.\n3. iOS: two.\n" + roll_call
-        self.assertIn("not numbered 1, 2, 3 in order", self.check("reply", skipped).stdout)
-        spaced = "### Needs you\n1. Which first?\n\n2. Which second?\n" + roll_call
-        self.assertEqual(self.check("reply", spaced).returncode, 0)
-        both = "### Needs you\nNothing new needs you.\n1. Which first?\n" + roll_call
-        self.assertIn('"Nothing new needs you." cannot come with numbered items', self.check("reply", both).stdout)
+    def test_a_state_outside_the_set_is_flagged(self):
+        flagged = self.check("reply", "- Web, paused: It stopped.\n").stdout
+        self.assertIn('"- Web, paused: It stopped." is not a "- <Domain>, <state>: <news>" line', flagged)
+
+    def test_a_domain_appears_once(self):
+        flagged = self.check("reply", "- Web, done: Fine.\n- Web, done: Also fine.\n").stdout
+        self.assertIn('"Web" has more than one line', flagged)
+
+    def test_needs_you_lines_come_last(self):
+        late = self.check("reply", "- Web, idle: nothing new.\nNeeds you: Which first?\n- iOS, idle: nothing new.\n")
+        self.assertIn('comes after a "Needs you:" line, which goes last', late.stdout)
+        last = self.check("reply", "- Web, idle: nothing new.\n- iOS, idle: nothing new.\nNeeds you: Which first?\nNeeds you: Which second?\n")
+        self.assertEqual(last.returncode, 0, last.stdout)
 
     def test_a_needs_you_line_for_another_domains_question_is_the_pointer_and_nothing_more(self):
-        roll_call = "\n### All domains\n- Local Setup: waiting on you (1)\n- Web: idle\n"
-        asked = self.check("reply", "### Needs you\n1. Local Setup: merge #42 now,\n   squash or merge commit?\n" + roll_call)
+        lines = "- Local Setup, waiting on you (1): nothing new.\n- Web, idle: nothing new.\n"
+        asked = self.check("reply", lines + "Needs you: Local Setup: merge #42 now, squash or merge commit?\n")
         self.assertEqual(asked.returncode, 1)
         self.assertIn('as in "Local Setup: question waits in its tab."', asked.stdout)
-        quoted = self.check("reply", "### Needs you\n1. Local Setup: question waits in its tab (merge #42).\n" + roll_call)
+        quoted = self.check("reply", lines + "Needs you: Local Setup: question waits in its tab (merge #42).\n")
         self.assertIn("carries text about another domain's ask", quoted.stdout)
-        paraphrased = self.check("reply", "### Needs you\n1. Local Setup: merge question for #42 waits in its tab.\n" + roll_call)
+        paraphrased = self.check("reply", lines + "Needs you: Local Setup: merge question for #42 waits in its tab.\n")
         self.assertEqual(paraphrased.returncode, 1)
         for allowed in ("question waits in its tab.", "2 questions wait in its tab.", "blocked, read terminal t5.",
                         "2 coordinators run this domain, t5, t6."):
-            pointer = self.check("reply", f"### Needs you\n1. Local Setup: {allowed}\n" + roll_call)
+            pointer = self.check("reply", lines + f"Needs you: Local Setup: {allowed}\n")
             self.assertEqual(pointer.returncode, 0, pointer.stdout)
-        own = self.check("reply", "### Needs you\n1. Which domain goes first?\n2. Release plan: ship Friday?\n" + roll_call)
+        own = self.check("reply", lines + "Needs you: Which domain goes first?\nNeeds you: Release plan: ship Friday?\n")
         self.assertEqual(own.returncode, 0, own.stdout)
 
-    def test_the_one_paragraph_form_finds_the_domains_from_the_domain_option(self):
-        reply = "1. Web: add a sample?\n\nWeb is done. Levels work. Detail: a.md\n"
+    def test_the_domain_option_names_a_domain_for_the_needs_you_check(self):
+        reply = "- Web, idle: nothing new.\nNeeds you: iOS: add a sample?\n"
         self.assertEqual(self.check("reply", reply).returncode, 0)
-        named_web = self.check("reply", reply, "--domain", "web")
-        self.assertEqual(named_web.returncode, 1)
-        self.assertIn("carries text about another domain's ask", named_web.stdout)
+        named_ios = self.check("reply", reply, "--domain", "ios")
+        self.assertEqual(named_ios.returncode, 1)
+        self.assertIn("carries text about another domain's ask", named_ios.stdout)
 
-    def test_a_state_outside_the_set_or_different_from_the_roll_call_is_flagged(self):
-        outside = "### Needs you\nNothing new needs you.\n\n### Web · paused\nIt stopped. Detail: a.md\n\n### All domains\n- Web: paused\n"
-        flagged = self.check("reply", outside).stdout
-        self.assertIn('"### Web · paused" is not', flagged)
-        self.assertIn('"- Web: paused" is not', flagged)
-        mismatch = self.SKELETON.format(block="Levels work. Detail: a.md").replace("- Web: done", "- Web: working")
-        self.assertIn('"Web" is done in its block and working in All domains', self.check("reply", mismatch).stdout)
-
-    def test_the_one_paragraph_form_puts_needs_you_first_and_holds_three_sentences_with_its_opener(self):
-        passing = "Nothing new needs you.\n\nWeb is done. Levels work. Detail: .scratch/a.md\n"
-        self.assertEqual(self.check("reply", passing).returncode, 0)
-        after = self.check("reply", "Web is done. Levels work. Detail: a.md\n\nNothing new needs you.\n")
-        self.assertIn("the needs-you line must come first", after.stdout)
-        long = self.check("reply", "Nothing new needs you.\n\nWeb is done. One. Two. Detail: a.md\n")
-        self.assertIn("the paragraph has 4 sentences; the most is 3", long.stdout)
-        paused = self.check("reply", "Nothing new needs you.\n\nWeb is paused. Levels work. Detail: a.md\n")
-        self.assertIn('the paragraph must open "<Domain> is <state>."', paused.stdout)
-        no_line = self.check("reply", "Web is done. Levels work. Detail: a.md\n")
-        self.assertIn("no needs-you line", no_line.stdout)
-        two = self.check("reply", "Nothing new needs you.\n\nWeb is done. Fine. Detail: a.md\n\niOS is idle. Fine. Detail: b.md\n")
-        self.assertIn("use the full skeleton for two or more domains", two.stdout)
-        numbered = self.check("reply", "1. Which first?\n\n2. Which second?\n\nWeb is done. Fine. Detail: a.md\n")
-        self.assertEqual(numbered.returncode, 0, numbered.stdout)
+    def test_the_example_reply_passes(self):
+        example = ("- Machine Resources, done: the M2 is back. Its battery had run flat, and it now answers on AC power with the lid closed. Idle until 12-13.\n"
+                   "- Herdr Setup, working: merging #51, measuring #50 again, reloading your layout.\n"
+                   "- Agent Setup, done: nothing new.\n")
+        self.assertEqual(self.check("reply", example).returncode, 0)
 
     def test_a_child_report_needs_all_three_lines_and_nothing_else(self):
         whole = "From web, Result: Levels work. Detail: .scratch/a.md\nNext: Recheck after a busy day.\nNeeds the user: no\n"

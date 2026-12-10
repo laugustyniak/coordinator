@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """
-Print the skeleton of a meta-coordinator's reply: the user's open asks, one
-block to write for each child domain that changed, and the roll call of
-every child domain with its state.
+Print the skeleton of a meta-coordinator's reply: one line for each child
+domain with its state, and a Needs you line for each ask or problem that waits
+on the user.
 
   reply_skeleton.py                         print the skeleton
   reply_skeleton.py --sent                  a reply covering every domain went out
@@ -11,17 +11,18 @@ every child domain with its state.
 
 Run it once for each reply. It saves what it printed, and --sent records that
 snapshot as reported, so a change made while you draft shows in the next
-skeleton. The next skeleton has a block only for a domain that changed after
-the snapshot --sent recorded for it. Before any --sent, every domain changed.
+skeleton. The next skeleton has a line to write only for a domain that changed
+after the snapshot --sent recorded for it, and "nothing new." on the others.
+Before any --sent, every domain changed.
 The records are in <state_dir>/reply-stamp.json, under one lock.
 
 A question the meta-coordinator owns keeps its text, and may end in "?". A
 child's question is a pointer with no ask text, "<domain>: question waits in
 its tab.", so the user answers it once, in the child's own tab.
 
-Write only the sentences in each block, then run reply_check.py reply on the
-draft. The Reply section of the meta-coordinator skill says what each block
-holds.
+Replace each placeholder with the news in one to three short sentences, then
+run reply_check.py reply on the draft. The Reply section of the
+meta-coordinator skill says what each line holds.
 
 The child domains are the coordinators whose terminal carries
 fleet.parent=<this terminal's address>, or whose herdr-core parent it is,
@@ -31,7 +32,7 @@ starts with the domain in backticks, and the list ends at the first line that
 is neither a bullet nor an indented continuation. Other backticked words in
 Boundary do not count, and neither does a domain the Open section mentions.
 A domain with no live coordinator shows as idle. Two coordinators for one domain show as one
-domain, with a line under Needs you that names both terminals.
+domain, with a Needs you line that names both terminals.
 
 Each is shown by the name the user sees in Herdr's sidebar: its coordinator's
 tab name, else the inbox.title label the claim step set, else the domain. A
@@ -73,7 +74,7 @@ import inbox_state  # noqa: E402
 from coordinator_claim import is_tab_explicitly_named  # noqa: E402
 from fleet import CheckError  # noqa: E402
 from notes_files import domain_files, open_section_of, section_text  # noqa: E402
-from reply_check import NEEDS_YOU_HEADING, NOTHING_NEEDS_YOU, PLACEHOLDER, ROLL_CALL_HEADING, STAMP_FILENAME, plain  # noqa: E402
+from reply_check import NEEDS_YOU_PREFIX, NOTHING_NEW, PLACEHOLDER, STAMP_FILENAME, plain  # noqa: E402
 from watch_cache import load_json, save_json_atomic  # noqa: E402
 
 STAMP_FILE = fleet.STATE_DIR / STAMP_FILENAME
@@ -231,12 +232,10 @@ def changed(children: list[dict], reported: dict) -> list[dict]:
 
 
 def render(state: dict, reported: dict) -> str:
-    out = [f"### {NEEDS_YOU_HEADING}"]
-    out += [f"{number}. {ask}" for number, ask in enumerate(state["needs_you"], 1)] or [NOTHING_NEEDS_YOU]
-    for child in changed(state["children"], reported):
-        out += ["", f"### {child['name']} · {child['state']}", PLACEHOLDER]
-    out += ["", f"### {ROLL_CALL_HEADING}"] + [f"- {child['name']}: {child['state']}" for child in state["children"]]
-    return "\n".join(out)
+    changed_domains = {child["domain"] for child in changed(state["children"], reported)}
+    out = [f"- {child['name']}, {child['state']}: {PLACEHOLDER if child['domain'] in changed_domains else NOTHING_NEW}"
+           for child in state["children"]]
+    return "\n".join(out + [f"{NEEDS_YOU_PREFIX}{ask}" for ask in state["needs_you"]])
 
 
 def mark_sent(terminal: str, covered: list[str]) -> str:
