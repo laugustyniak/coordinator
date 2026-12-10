@@ -25,7 +25,7 @@ fleet.domain=<domain>. This command sets them on each terminal it starts.
 
 A coordinator started in a new terminal gets the inbox mod's panel beside
 it, when the inbox is installed. One restarted in its own terminal keeps
-the panel it had.
+the panel it had, or gets a new one when the pane was closed.
 
 `restart` and `stop` refuse a coordinator that is working, one that has not
 replied "ready for restart", one with uncommitted notes changes, and
@@ -51,8 +51,8 @@ import config  # noqa: E402
 from coordinator_ask import ask_coordinators  # noqa: E402
 from coordinator_claim import claim_terminal, coordinator_labels, coordinator_name  # noqa: E402
 import fleet  # noqa: E402
-import inbox_state  # noqa: E402
 from fleet import CheckError, run  # noqa: E402
+from inbox_panel import open_inbox_panel  # noqa: E402
 from regroup import regroup_delegates  # noqa: E402
 from restart_screen import READY, ends_with_ready, last_reply_text, prompt_box_content, shows_trust_screen, trust_screen_message  # noqa: E402
 
@@ -197,33 +197,6 @@ def start_in(address: str, domain: str, cwd: str, label: str, parent: str | None
     if herdr_cfg["split_inbox"]:
         open_inbox_panel(started["address"], split_inbox=herdr_cfg["split_inbox"], inbox_mode=effective["inbox"])
     report_started(started["address"], domain, cwd=cwd, tab=label)
-
-
-def open_inbox_panel(address: str, *, split_inbox: bool | None = None, inbox_mode: str | None = None) -> None:
-    """Open the inbox mod's pane to the right of the terminal, unless disabled, already open, or inbox is absent.
-
-    The inbox finds an open panel by the terminal's inbox.panel label, which
-    holds the panel's pane id.
-    """
-    try:
-        enabled = config.CONFIG["herdr"]["split_inbox"] if split_inbox is None else split_inbox
-        mode = config.CONFIG["inbox"] if inbox_mode is None else inbox_mode
-        if not enabled or mode == "off":
-            return
-        if inbox_state.inbox_store() is None:
-            return
-        terminal = fleet.terminal_or_none(address) or {}
-        if (terminal.get("labels") or {}).get("inbox.panel"):
-            return
-        shown = json.loads(run(["herdr-app", "ls"]))
-        pane = next((shown_terminal["pane"] for space in shown["spaces"] for tab in space["tabs"]
-                     for shown_terminal in tab["terminals"] if shown_terminal["terminal"] == address), None)
-        if pane is None:
-            raise CheckError(f"the app shows no pane for terminal {address}")
-        panel = json.loads(run(["herdr-app", "do", "pane.split", json.dumps(dict(direction="right", pane=pane, mod="inbox"))]))
-        run(["hc", "label", address, f"inbox.panel={panel['pane']}"])
-    except (CheckError, KeyError, ValueError) as error:
-        print(f"The inbox panel was not opened beside terminal {address}: {error}. Typing /inbox in the session opens it.")
 
 
 def report_started(address: str, domain: str, cwd: str | None = None, tab: str | None = None) -> None:
