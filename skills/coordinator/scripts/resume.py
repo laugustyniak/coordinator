@@ -192,7 +192,8 @@ def after_compaction_block(state: dict) -> str:
         out += and_more(len(asks) - MOST_ASKS_LISTED)
     else:
         out.append("Nothing waits on the user.")
-    out += ["", f"Live delegates ({len(live)}):" if live else "No live delegates."]
+    if live or not state["not_shown"]:
+        out += ["", f"Live delegates ({len(live)}):" if live else "No live delegates."]
     out += ["  " + shortened(delegate_line(d, now)) for d in live[:MOST_DELEGATES_LISTED]]
     out += and_more(len(live) - MOST_DELEGATES_LISTED)
     if ended:
@@ -208,6 +209,8 @@ def after_compaction_text(args, collect: Callable[[], dict]) -> str:
     A failed check becomes one line, so a hook that runs this never breaks a session start.
     """
     try:
+        if not args.domain and not args.terminals and os.environ.get("HC_TERMINAL_ID") and not fleet.hc_on_path():
+            return f"{fleet.FLEET_NOT_SHOWN} Run {fleet.SCRIPTS}/fleet_status.py --resume <domain> in a coordinator."
         if not args.domain and not in_a_coordinator_terminal(args.terminals):
             return ""
         return after_compaction_block(collect())

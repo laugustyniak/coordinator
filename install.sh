@@ -63,7 +63,7 @@ fi
 
 for tool in hc herdr-app; do
     if ! command -v "$tool" >/dev/null 2>&1; then
-        say "not found (required for /coordinator sessions; fleet-sweep and config tools work without it): $tool"
+        say "not found (required to start delegates; notes, status, fleet-sweep and config tools work without it): $tool"
     fi
 done
 command -v gh >/dev/null 2>&1 || say "optional (for GitHub pull requests and issues): gh not found"

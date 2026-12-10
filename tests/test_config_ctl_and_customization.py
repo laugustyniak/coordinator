@@ -267,7 +267,7 @@ esac
         for skill in ("coordinator", "coordinator-setup", "fleet-sweep", "meta-coordinator"):
             self.assertTrue((claude_dir / skill).is_symlink())
             self.assertTrue((agents_dir / skill).is_symlink())
-        self.assertIn("required for /coordinator sessions", res.stdout)
+        self.assertIn("required to start delegates", res.stdout)
 
     def test_coordinator_restart_start_honors_herdr_pin_and_split_inbox(self):
         cfg = json.loads(self.sb.config_path.read_text())

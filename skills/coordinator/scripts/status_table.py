@@ -34,7 +34,8 @@ def render(state: dict) -> str:
             key = (delegate["repo"], delegate["pr"]["number"])
             by_number.setdefault(key, (delegate["pr"], []))[1].append(delegate_note(delegate, now))
     for item in state["backlog_only"]:
-        holder = f"held by another domain's delegate: {item['held_by']}" if item["held_by"] else "no live delegate"
+        holder = (f"held by another domain's delegate: {item['held_by']}" if item["held_by"]
+                  else "the fleet is not shown" if state["not_shown"] else "no live delegate")
         if item["also_named_by"] and not item["held_by"]:
             holder += f", also in the {' and '.join(item['also_named_by'])} notes"
         by_number[(item["repo"], item["pr"]["number"])] = (item["pr"], [holder])

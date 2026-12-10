@@ -141,7 +141,7 @@ def collect(args: argparse.Namespace, quick: bool = False) -> dict:
         ] if inbox_enabled else []
 
     asks = asks_of(coordinator, "coordinator") if coordinator else []
-    asks += notes_asks(domain, inbox_file)
+    asks += notes_asks(domain, None if not_shown else inbox_file)
     findings: list[dict] = []
     def pull_request_at(cwd: str) -> tuple[str | None, str | None, str | None, dict | None]:
         if quick:

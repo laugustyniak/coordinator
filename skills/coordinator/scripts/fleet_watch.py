@@ -6,7 +6,6 @@ import os
 import re
 import shutil
 import signal
-import subprocess
 import sys
 import time
 from functools import partial
@@ -17,7 +16,6 @@ GATHER_SECONDS = 15
 NON_URGENT_GAP_SECONDS = 600
 ALIVE_SECONDS = 600
 BLIND_SECONDS = 900
-COMMAND_TIMEOUT_SECONDS = 60
 OWNER_GONE_SECONDS = AGENT_POLL_SECONDS
 NAME_UNKNOWN_SECONDS = AGENT_POLL_SECONDS
 URGENT = re.compile(r"^(ask|gone|unknown|owner|slot free|pr \S+ (merged|closed|checks failure|review changes_requested|not found))"
@@ -44,6 +42,7 @@ from watch_domain import (adopt_earlier_pr, copy_to_same_pr, copy_to_same_termin
                           watched_agent_names, watched_pr_specs, written_before_domain)
 from watch_events import HcEventStream  # noqa: E402
 from watch_lock import take_state_lock  # noqa: E402
+from watch_parent import parent_shell_gone, started_with_trailing_ampersand, tell_owner_it_stopped  # noqa: E402
 from watch_prs import confirm_reviews, ended_lines, pr_events, pr_snapshot  # noqa: E402
 from watch_rules import rule_lines  # noqa: E402
 
@@ -106,30 +105,6 @@ def merged(old, new):
 def print_stopped_and_exit(signum, frame):
     print("stopped", flush=True)
     sys.exit(0)
-
-
-def started_with_trailing_ampersand():
-    """A trailing & leaves the process with SIGINT ignored, then orphaned once its shell exits."""
-    detached = os.getppid() == 1 or signal.getsignal(signal.SIGINT) == signal.SIG_IGN
-    return os.environ.get("CLAUDECODE") == "1" and detached
-
-
-def parent_shell_gone():
-    """Claude Code quit or its Bash wrapper died. Claude Code reports a background task as ended
-    when the wrapper dies, so the owner is not messaged: after a quit its terminal holds a plain shell."""
-    return os.environ.get("CLAUDECODE") == "1" and os.getppid() == 1
-
-
-def tell_owner_it_stopped(owner):
-    message = ("fleet_watch.py stopped: it was started with a trailing & or lost its parent shell, "
-               "so its exit cannot wake this session. Nothing is watching the fleet. "
-               "Start it again with Bash run_in_background and no &.")
-    print(message, file=sys.stderr, flush=True)
-    if owner:
-        try:
-            subprocess.run(["hc", "send", owner, message], capture_output=True, timeout=COMMAND_TIMEOUT_SECONDS)
-        except (OSError, subprocess.TimeoutExpired):
-            pass
 
 
 def owner_present(agents, owner, owner_session):
@@ -197,6 +172,8 @@ def main():
     fleet_shown = fleet.hc_on_path()
     if not fleet_shown:
         print(f"no fleet · {fleet.FLEET_NOT_SHOWN}", flush=True)
+        if not (args.domain or args.pr):
+            return 2
     event_stream = HcEventStream(domain=args.domain if (args.domain and not args.agent) else None, enabled=fleet_shown)
 
     def handle_sigterm(signum, frame):
@@ -220,7 +197,7 @@ def main():
     due_fired = saved.get("due_fired") if isinstance(saved.get("due_fired"), list) else []
     issues_seen = saved.get("issues") if isinstance(saved.get("issues"), dict) else {}
     later_reviewed = saved.get("later_reviewed") if isinstance(saved.get("later_reviewed"), dict) else {}
-    last_agents = None if fleet_shown else []
+    last_agents = None
     owner_session = os.environ.get("CLAUDE_CODE_SESSION_ID")
     started_at = time.time()
     agents_ok_at = started_at
@@ -249,7 +226,7 @@ def main():
                           "last_wake_at": last_wake_at, "clock": clock.reading(),
                           "watched_agents": watched_names(), "watched_prs": watched_specs(),
                           "due_fired": due_fired, "issues": issues_seen, "later_reviewed": later_reviewed,
-                          "github_failing_since": github_failing_since, "slot_wake": bool(args.domain)}, force=force)
+                          "github_failing_since": github_failing_since, "slot_wake": bool(args.domain) and fleet_shown}, force=force)
 
     def end(line):
         event_stream.close()
@@ -264,6 +241,14 @@ def main():
                 return end("parent gone")
 
             agents = live_agents(changed_at) if fleet_shown else None
+            members = None
+            if args.domain and (agents is not None or not fleet_shown):
+                members, backlog_failure = domain_member_names(agents or [], args.domain)
+                if members is not None:
+                    backlog_ok_at = time.time()
+                elif clock.awake_seconds_since(backlog_ok_at) >= BLIND_SECONDS:
+                    return end(f"blind notes · the {args.domain} notes could not be read for "
+                               f"{BLIND_SECONDS // 60} minutes · {backlog_failure}")
             if agents is None:
                 if fleet_shown and clock.awake_seconds_since(agents_ok_at) >= BLIND_SECONDS:
                     return end(f"blind hc · hc ls failed for {BLIND_SECONDS // 60} minutes")
@@ -295,16 +280,10 @@ def main():
                     for name in never_listed:
                         print(f"no agent {name}", flush=True)
                     return 2
-                if args.domain:
-                    members, backlog_failure = domain_member_names(agents, args.domain)
-                    if members is not None:
-                        backlog_ok_at = time.time()
-                        domain_agents = watched_agent_names(members, under_watch_names(domain_agents, agents, agents_seen),
-                                                            agents_seen, listed)
-                        domain_agents -= given_terminals(args.agent, agents)
-                    elif clock.awake_seconds_since(backlog_ok_at) >= BLIND_SECONDS:
-                        return end(f"blind notes · the {args.domain} notes could not be read for "
-                                   f"{BLIND_SECONDS // 60} minutes · {backlog_failure}")
+                if members is not None:
+                    domain_agents = watched_agent_names(members, under_watch_names(domain_agents, agents, agents_seen),
+                                                        agents_seen, listed)
+                    domain_agents -= given_terminals(args.agent, agents)
                 now_agents = agent_snapshot(watched_names(), agents, agents_seen, clock, ended, inbox_enabled=inbox_enabled)
                 events += agent_events(agents_seen, now_agents)
                 agents_seen = merged(agents_seen, now_agents)
@@ -322,9 +301,10 @@ def main():
                         events += lines or []
                 else:
                     searched = {}
-                    if args.domain and last_agents is not None:
+                    known_agents = last_agents if fleet_shown else []
+                    if args.domain and known_agents is not None:
                         try:
-                            named_prs, open_numbers, search_failed, backlog_text = domain_pull_requests(args.domain, last_agents)
+                            named_prs, open_numbers, search_failed, backlog_text = domain_pull_requests(args.domain, known_agents)
                         except Exception:
                             named_prs = None
                         if named_prs is not None:
@@ -341,10 +321,10 @@ def main():
                     now_prs, failed = pr_snapshot(specs)
                     failed = {**{slug: why for slug, why in searched.items() if why}, **failed}
                     owned = []
-                    if args.domain and last_agents is not None:
+                    if args.domain and known_agents is not None:
                         try:
                             owned, backlog_text, inbox_text = domain_watch_sources(
-                                args.domain, last_agents, inbox_enabled=inbox_enabled
+                                args.domain, known_agents, inbox_enabled=inbox_enabled
                             )
                         except Exception:
                             owned = []

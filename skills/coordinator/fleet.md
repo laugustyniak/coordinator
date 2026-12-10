@@ -173,7 +173,8 @@ the tab and do not send again.
   notes.md says what each rule about the notes asks. When one says these
   skills are behind their upstream, tell the user in your next reply, with
   the commands it gives, and leave the pull to them.
-  Ignore `alive` and `stopped`. `owner gone`, `parent gone` and `blind` mean it
+  Ignore `alive` and `stopped`. `no fleet` says hc is not on PATH, so no
+  delegate is watched, only pull requests and the notes. `owner gone`, `parent gone` and `blind` mean it
   lost sight of your terminal, its shell, herdr-core, your notes or
   GitHub: arm it again, and tell the user when `blind` repeats.
   `no agent <name>` means no live agent has that name: correct the name, or

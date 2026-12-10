@@ -56,7 +56,7 @@ class TestDelegateCap(unittest.TestCase):
         self.assertIn("1 of 3 working", res.stdout)
 
     def test_without_hc_status_prints_the_notes_and_the_cap_check_refuses(self):
-        no_hc = {"PATH": f"{self.sb.bin_dir}:/usr/bin:/bin", "HC_TERMINAL_ID": "t1"}
+        no_hc = {"PATH": f"{self.sb.bin_dir}:/usr/bin:/bin", "HC_TERMINAL_ID": "t1", "HOME": str(self.sb.root)}
         status = self.sb.run_script(COORD_SCRIPTS / "fleet_status.py", "--resume", "demo", env_extra=no_hc)
         self.assertEqual(status.returncode, 0, status.stdout + status.stderr)
         self.assertIn("## Boundary\nOwns.", status.stdout)
