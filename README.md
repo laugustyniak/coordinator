@@ -84,8 +84,8 @@ To have an agent do it, paste this into Claude Code:
 Set up the coordinator workflow by following https://raw.githubusercontent.com/petekp/coordinator/main/SETUP.md
 ```
 
-It installs Herdr, these skills and the Inbox plugin, and offers Vignette
-and the [Herdr sidebar](#herdr-sidebar), asking before each step. To install by hand:
+It installs Herdr, these skills and the Inbox plugin, and offers the
+[Herdr sidebar](#herdr-sidebar), asking before each step. To install by hand:
 
 ```sh
 git clone https://github.com/petekp/coordinator.git ~/src/coordinator

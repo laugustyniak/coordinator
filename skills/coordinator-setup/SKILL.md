@@ -22,7 +22,7 @@ Summarize in a few short lines:
 - Machine OS and Python version
 - Base tools (`claude`, `git`, `python3`)
 - Session runtime (`hc` and `Herdr.app` — required for full `/coordinator` sessions today; `fleet-sweep`, `backlog_check.py`, and `config_ctl.py` work standalone without Herdr)
-- Optional integration tools (`gh` login status for PR and issue watching, `tmux`, `inbox` plugin, `Vignette`)
+- Optional integration tools (`gh` login status for PR and issue watching, `tmux`, `inbox` plugin)
 - Whether `~/.config/coordinator/config.json` and `instructions.md` exist and pass validation
 - Whether the `compact` SessionStart hook and `watcher_check.py` scheduler are installed
 
