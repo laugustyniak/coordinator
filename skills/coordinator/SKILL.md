@@ -306,7 +306,8 @@ meta-coordinator:
 1. **Tiered Hybrid ask routing**: Keep low-context, single-domain unblocks
    (permission dialogs, stopped turns, concrete single-domain merges, narrow
    single-domain choices) canonical on your own session or delegate so the
-   user can resolve them in one press inside `Fleet: Meta`. Send **high-context,
+   user can resolve them directly from the meta-coordinator's group in the
+   inbox. Send **high-context,
    cross-domain, or portfolio-sequencing tradeoffs** to your meta-coordinator
    with `hc send <meta-address> "From <domain>, ..."` instead of creating a
    duplicate ask in your inbox.

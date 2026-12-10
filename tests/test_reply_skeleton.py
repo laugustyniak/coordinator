@@ -121,11 +121,11 @@ class TestSkeleton(ReplyFormatCase):
 
     def test_sent_for_named_domains_leaves_the_others_changed(self):
         self.set_terminals(coordinator("t1", "alpha", "idle", parent="t0"),
-                           named(coordinator("t2", "beta", "idle", parent="t0"), tab="PDK Beta"))
+                           named(coordinator("t2", "beta", "idle", parent="t0"), tab="Web Beta"))
         self.skeleton()
-        self.assertEqual(self.sent("--domain", "PDK Beta").returncode, 0)
+        self.assertEqual(self.sent("--domain", "Web Beta").returncode, 0)
         after = self.skeleton().stdout
-        self.assertIn("- PDK Beta, idle: nothing new.", after)
+        self.assertIn("- Web Beta, idle: nothing new.", after)
         self.assertIn(f"- alpha, idle: {PLACEHOLDER}", after)
         unknown = self.sent("--domain", "nowhere")
         self.assertEqual(unknown.returncode, 2)
@@ -183,11 +183,11 @@ class TestSkeleton(ReplyFormatCase):
 
     def test_domains_go_by_the_sidebar_tab_name_then_the_claimed_title_then_the_domain(self):
         lines = self.roll_call(
-            named(coordinator("t1", "alpha", "idle", parent="t0"), tab="PDK Priority", title="Stale Title"),
-            named(coordinator("t2", "beta", "idle", parent="t0"), title="Local Setup"),
+            named(coordinator("t1", "alpha", "idle", parent="t0"), tab="Web Priority", title="Stale Title"),
+            named(coordinator("t2", "beta", "idle", parent="t0"), title="Mobile"),
             coordinator("t3", "gamma", "idle", parent="t0"),
         )
-        self.assertCountEqual(lines, ["- PDK Priority, idle", "- Local Setup, idle", "- gamma, idle"])
+        self.assertCountEqual(lines, ["- Web Priority, idle", "- Mobile, idle", "- gamma, idle"])
 
     def test_a_generic_tab_name_and_two_children_with_one_name_show_the_domain(self):
         generic = self.roll_call(named(coordinator("t1", "alpha", "idle", parent="t0"), tab="zsh", title="Web App"))
@@ -199,10 +199,10 @@ class TestSkeleton(ReplyFormatCase):
         self.assertCountEqual(twins, ["- alpha, idle", "- beta, idle"])
 
     def test_the_portfolio_notes_may_name_a_domain_by_its_sidebar_name(self):
-        self.sb.write_notes("portfolio", NOTES.format("portfolio", "- Local Setup first\n- then alpha"))
+        self.sb.write_notes("portfolio", NOTES.format("portfolio", "- Mobile first\n- then alpha"))
         lines = self.roll_call(coordinator("t1", "alpha", "idle", parent="t0"),
-                               named(coordinator("t2", "beta", "idle", parent="t0"), tab="Local Setup"))
-        self.assertEqual(lines, ["- Local Setup, idle", "- alpha, idle"])
+                               named(coordinator("t2", "beta", "idle", parent="t0"), tab="Mobile"))
+        self.assertEqual(lines, ["- Mobile, idle", "- alpha, idle"])
 
     def test_a_child_with_several_asks_gets_one_pointer_with_the_count_and_no_ask_text(self):
         self.set_terminals(coordinator("t1", "alpha", "idle", parent="t0", session="sess-a"))
@@ -211,14 +211,14 @@ class TestSkeleton(ReplyFormatCase):
         self.assertEqual(needs_you, "Needs you: alpha: 2 questions wait in its tab.")
 
     def test_a_childs_ask_names_the_sidebar_name_and_the_check_reads_it(self):
-        self.set_terminals(named(coordinator("t1", "alpha", "idle", parent="t0", session="sess-a"), tab="PDK Priority"))
+        self.set_terminals(named(coordinator("t1", "alpha", "idle", parent="t0", session="sess-a"), tab="Web Priority"))
         self.set_asks(**{"sess-a": ["Rerun on 12-22?"]})
         skeleton = self.skeleton().stdout
-        self.assertIn("Needs you: PDK Priority: question waits in its tab.", skeleton)
+        self.assertIn("Needs you: Web Priority: question waits in its tab.", skeleton)
         self.assertNotIn("12-22", skeleton)
         asked = skeleton.replace("question waits in its tab.", "rerun on 12-22?")
         flagged = self.check("reply", self.written(asked))
-        self.assertIn('"PDK Priority: rerun on 12-22?" carries text', flagged.stdout)
+        self.assertIn('"Web Priority: rerun on 12-22?" carries text', flagged.stdout)
 
     def test_the_skeleton_passes_the_check_once_its_blocks_are_written(self):
         self.set_terminals(coordinator("t1", "alpha", "done", parent="t0"), coordinator("t2", "beta", "idle", parent="t0"))

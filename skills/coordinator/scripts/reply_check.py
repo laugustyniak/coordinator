@@ -15,7 +15,7 @@ printed them, and then a line for each thing that waits on the user:
   - <Domain>, <state>: <news in one to three short sentences, or "nothing new.">
   Needs you: <Domain>: question waits in its tab.
 
-A domain is named as the user sees it in Herdr's sidebar, such as "Local Setup",
+A domain is named as the user sees it in Herdr's sidebar, such as "Mobile",
 and appears once. A reply has no Markdown headings and no "Detail:" line. Needs
 you lines come last, and only when something waits. A line that names a child
 domain ("<name>: ...") is the pointer reply_skeleton.py printed,

@@ -167,7 +167,7 @@ test("buildJumpRowElement preserves row identity, click handler, name, hint, and
   const view = {
     at: 0,
     scroll: 0,
-    labelsOf: new Map([["t2", {}], ["studio/t9", {}]]),
+    labelsOf: new Map([["t2", {}], ["vps/t9", {}]]),
     nameCell: (_t, _addr, name) => makeFakeGpuiElement("nameCell", [name]),
     status: (_t, { status }) => makeFakeGpuiElement("status", [status]),
   };
@@ -192,36 +192,36 @@ test("buildJumpRowElement preserves row identity, click handler, name, hint, and
   assert.equal(childEl.children[3].children[0], "blocked");
 
   const remoteTopRow = {
-    address: "studio/t9", a: { focused: false, space: "s1", space_name: "Studio" }, t: {},
+    address: "vps/t9", a: { focused: false, space: "s1", space_name: "VPS" }, t: {},
     name: "Remote Coord", isChild: false, hasPane: true, parentName: null, status: "idle",
   };
   const remoteEl = buildJumpRowElement(remoteTopRow, 1, ui);
-  assert.equal(remoteEl.props.id, "jump-studio/t9");
+  assert.equal(remoteEl.props.id, "jump-vps/t9");
   assert.equal(remoteEl.children[1].children[0], "Remote Coord");
-  assert.equal(remoteEl.children[2].children[0], "studio");
+  assert.equal(remoteEl.children[2].children[0], "vps");
   assert.equal(remoteEl.children[3].children[0], "idle");
 });
 
 test("remote namespaces keep parents isolated by machine and reciprocal cycles remain visible in ordered()", () => {
   const mixedMachines = [
     { address: "t7", state: "live", parent: null, labels: { "fleet.role": "coordinator", "fleet.domain": "demo" } },
-    { address: "studio/t7", state: "live", parent: null, labels: { "fleet.role": "coordinator", "fleet.domain": "demo" } },
-    // Bare fleet.parent=t7 on studio/t8 resolves to studio/t7, NOT local t7; native studio/t7 also stays scoped.
-    { address: "studio/t8", state: "live", parent: "studio/t7", labels: { "fleet.parent": "t7", "fleet.domain": "demo" } },
-    // Domain fallback on studio/t9 goes to studio/t7, not local t7.
-    { address: "studio/t9", state: "live", parent: "studio/gone", labels: { "fleet.domain": "demo" } },
+    { address: "vps/t7", state: "live", parent: null, labels: { "fleet.role": "coordinator", "fleet.domain": "demo" } },
+    // Bare fleet.parent=t7 on vps/t8 resolves to vps/t7, NOT local t7; native vps/t7 also stays scoped.
+    { address: "vps/t8", state: "live", parent: "vps/t7", labels: { "fleet.parent": "t7", "fleet.domain": "demo" } },
+    // Domain fallback on vps/t9 goes to vps/t7, not local t7.
+    { address: "vps/t9", state: "live", parent: "vps/gone", labels: { "fleet.domain": "demo" } },
   ];
   assert.deepEqual(buildTree(mixedMachines, "t7"), []);
-  assert.deepEqual(buildTree(mixedMachines, "studio/t7").map((s) => s.t.address), ["studio/t8", "studio/t9"]);
+  assert.deepEqual(buildTree(mixedMachines, "vps/t7").map((s) => s.t.address), ["vps/t8", "vps/t9"]);
 
-  // Remote child with already-normalized local native parent nests under local t7, not studio/t7.
+  // Remote child with already-normalized local native parent nests under local t7, not vps/t7.
   const crossMachineNative = [
     { address: "t7", state: "live", parent: null, labels: {} },
-    { address: "studio/t7", state: "live", parent: null, labels: {} },
-    { address: "studio/t8", state: "live", parent: "t7", labels: {} },
+    { address: "vps/t7", state: "live", parent: null, labels: {} },
+    { address: "vps/t8", state: "live", parent: "t7", labels: {} },
   ];
-  assert.deepEqual(buildTree(crossMachineNative, "studio/t7"), []);
-  assert.deepEqual(buildTree(crossMachineNative, "t7").map((s) => s.t.address), ["studio/t8"]);
+  assert.deepEqual(buildTree(crossMachineNative, "vps/t7"), []);
+  assert.deepEqual(buildTree(crossMachineNative, "t7").map((s) => s.t.address), ["vps/t8"]);
 
   // Reciprocal fleet.parent between two unpinned agents keeps one visible root in ordered().
   const cyclic = [
@@ -268,11 +268,11 @@ test("subRowName reads a name instead of the program for child rows", () => {
     ["t-named", "some tab"],
   ]);
   const name = (k) => subRowName({ name: null, program: claude, labels: {}, ...k }, names);
-  assert.equal(name({ address: "t-pdk", labels: { "inbox.title": "PDK Priority", where: "paddock / PDK Priority" } }), "PDK Priority");
-  assert.equal(name({ address: "t-del", name: "priority-unopened-dot", labels: { "inbox.title": "Other", "fleet.task": "x" } }), "priority-unopened-dot");
+  assert.equal(name({ address: "t-web", labels: { "inbox.title": "Web Priority", where: "webapp / Web Priority" } }), "Web Priority");
+  assert.equal(name({ address: "t-del", name: "unread-dot-fix", labels: { "inbox.title": "Other", "fleet.task": "x" } }), "unread-dot-fix");
   assert.equal(name({ address: "t-named", name: "worker", labels: { "inbox.title": "Other" } }), "worker");
   assert.equal(name({ address: "t-tab", labels: { "inbox.title": "Other" } }), "Web Team");
-  assert.equal(name({ address: "t-gen", labels: { where: "work / PDK Arc" } }), "PDK Arc");
+  assert.equal(name({ address: "t-gen", labels: { where: "work / Web Arc" } }), "Web Arc");
   assert.equal(name({ address: "t-gen", name: "zsh", labels: { "inbox.title": "7" } }), "Claude Code");
   assert.equal(name({ address: "t-raw" }), "Claude Code");
 });

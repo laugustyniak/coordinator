@@ -109,24 +109,24 @@ otherwise add it to the notes of the domain that owns it, marked
   implementation back to the owning domain coordinator (or start one if none
   exists).
 
-## Option C: Tiered Hybrid ask routing
+## Tiered Hybrid ask routing
 
-Route asks by **decision weight**, preserving single-place ownership (*Inbox
-Principle #4*):
+Route asks by **decision weight**, so that each ask lives in exactly one
+inbox:
 
 1. **Absorb locally first:** Answer cross-domain interface, ordering, or
    reversible portfolio-routing questions using your notes, Standing yes, and
    child coordinators' state — and record the decision in your notes / Status.
 2. **Never duplicate Tier 1 / single-domain unblocks:** Permission dialogs,
    stopped turns, narrow single-domain choices, and single-domain PR merges stay
-   canonical on their owning session. In Herdr `Fleet: Meta` and Exact Inbox
-   `Fleet: Meta`, the user can resolve them in 1 press directly. Never re-record
-   them in Meta's inbox.
+   canonical on their owning session. The user resolves each directly from
+   your group in the inbox. Never re-record them in your
+   own inbox.
 3. **Synthesize high-context / cross-domain judgment calls:** When a choice
    crosses multiple domains, shifts portfolio priority, changes cross-repo
    contracts, or requires trade-off framing across workstreams, absorb duplicate
-   child questions and record **one** self-contained synthesized ask in Meta's
-   inbox (keeping open synthesized asks at or below `max_asks`, default `5`).
+   child questions and record **one** self-contained synthesized ask in your
+   own inbox (keeping open synthesized asks at or below `max_asks`, default `5`).
 
 ## Authority split
 
