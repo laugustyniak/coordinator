@@ -81,9 +81,10 @@ The status sits at the right end of each row.
 - Done is a 7px dot in `done`.
 - Idle is an empty space of the same width, so rows stay aligned.
 
-Sub-agents sit under their parent, one 26px row each, indented 39px.
+Sub-agents sit under their parent, one 26px row each.
 
-- Tree lines run down the left, 1.5px wide in `input`, with rounded corners.
+- Tree lines are 1.5px in `input`. Rows start 10px in, with a 20px column per depth. Each guide runs unbroken under the parent's icon center and ends at its last sub-agent, which turns off it with a rounded corner. Other rows branch off with a straight arm.
+- A nested agent with sub-agents of its own shows a 10px `dim` chevron in place of its arm. It starts folded, and clicking the chevron opens or folds it. Folded, it shows its sub-agent count in an outlined 10.5px `dim` badge, and the working dot when a hidden agent works, never a hidden blocked one.
 - Each row shows the program's 14px icon, the name in 13.5px text, the inbox counts, and the status.
 - A delegate's icon is drawn in one color, the same as its name, when the icon is an SVG. A coordinator's icon keeps its picture. A coordinator is a terminal labeled `fleet.role=coordinator`, or one with sub-agents of its own.
 - A blocked sub-agent shows a steady 7px `blocked` dot, never "Needs you" or "!". Its questions go to its coordinator; the parent takes its Priority rank. After a restart, `fleet.parent` and `fleet.domain` regroup live delegates under the new coordinator.
@@ -132,7 +133,8 @@ The 42px tab bar is hidden while the shown tab holds a pinned agent. It shows on
 - While dragging, the row being moved drops to 50% opacity. A 2px `accent` line marks where it will land, above or below the row under the pointer.
 - Releasing over another pinned row moves the agent there. The order is saved and survives a restart. A newly pinned agent goes last, and a pinned agent that isn't running keeps its place.
 - Hovering a row that has sub-agents shows a tile with a chevron in place of the lead icon. The chevron points down when open and right when folded. Clicking the chevron folds or opens the sub-agents.
-- Option-clicking the chevron folds or opens every agent's sub-agents, to match the one clicked.
+- Option-clicking either kind of chevron folds or opens every row of that kind, to match the one clicked.
+- Opened nested agents stay open after a restart, kept by terminal. A folded one holding the agent on screen is drawn as on screen.
 - Clicking a group header folds the group. A folded header shows its count and a right chevron. A folded space group also shows its most urgent status, unless that is idle.
 - The sort icon opens a 200×140px popup at the pointer with "Sort agents", Priority and Grouped by space. A check marks the current one. Until the person picks one, the list is grouped by space.
 - Priority puts Needs you first, then Done, Working and Idle. An agent with sub-agents takes the place of its most urgent one.
@@ -275,6 +277,7 @@ This layout adds the rest.
 - `inbox.stop`, `inbox.needs-you`, `inbox.findings` and `inbox.prs` are written by the inbox plugin. The mod only reads them.
 - The shared keys `agents.sort`, `space.colors`, `sidebar.width` and `sidebar.collapsed` are the same ones Herdr's shipped mods use.
 - The shared keys `agents.pinned.order`, `spaces.folded`, `spaces.weight` and `coordinator.latest` are new. `agents.pinned.order` lists pinned addresses in the dragged order. `coordinator.latest` holds the newest version found on GitHub and when it was found, as `{ checkedAt, version }`.
+- The agents mod keeps `nested.open` in `localStorage`: the addresses of opened nested agents still live.
 - The agents mod keeps `changed` in `localStorage`. It holds each agent's last state and when it changed. It also keeps `pins`, the addresses of pins made before pins lived on the terminal, until each is moved to its terminal.
 - The spaces mod keeps `machines.folded` and `machines.reconnecting` in `localStorage`.
 

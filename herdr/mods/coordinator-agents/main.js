@@ -6,9 +6,9 @@ import { spaceTile } from "./tile.js";
 import { icon } from "./icon.js";
 import { leadPanes, title } from "./tab-names.js";
 import { headerButton, initNewMenu, loadPrograms, newMenu } from "./new-agent.js";
-import { OTHER_TABS_GROUP, continued, otherTabs, splitTabs, tabRow, tabsSection, treeLines } from "./other-tabs.js";
+import { OTHER_TABS_GROUP, TREE_INDENT, continued, otherTabs, splitTabs, tabRow, tabsSection, treeLines } from "./other-tabs.js";
 import { LABEL, palette, indexOf, nextIndex } from "./colors.js";
-import { buildTree, coordinatorAddresses, subRowName } from "./grouping.js";
+import { buildTree, coordinatorAddresses, foldTree, subRowName } from "./grouping.js";
 import { initJumper, jumpRowsFor, jumpTo, renderJumper } from "./jumper.js";
 import { agentsWithWaitingAsIdle, waitingAsIdle } from "./waiting.js";
 import { v_flex, h_flex, ScrollHandle } from "gpui-base";
@@ -67,6 +67,8 @@ const sortOf = () => SORTS.find((s) => s.id === (shared("agents.sort") ?? DEFAUL
 const PIN_ORDER = "agents.pinned.order";
 // How far, in points, the pointer moves with the button held before a press on a pinned row becomes a drag.
 const DRAG_START_DISTANCE = 4;
+// Addresses of nested agents whose sub-agents are shown, in localStorage. The rest start folded.
+const NESTED_OPEN = "nested.open";
 // The menus are overlays too, each with its own prop.
 const isJumper = () => Boolean(props()?.overlay) && !props()?.sortMenu && !props()?.agentMenu && !props()?.newMenu;
 const SECTION = { 4: "Needs you", 3: "Done", 2: "Working", 1: "Idle" };
@@ -84,6 +86,7 @@ export default class Agents extends View {
     this.pendingColors = new Map();
     this.listScroll = ScrollHandle.new();
     this.folded = new Set([OTHER_TABS_GROUP]);
+    try { this.nestedOpen = new Set(JSON.parse(localStorage.getItem(NESTED_OPEN) ?? "[]")); } catch { this.nestedOpen = new Set(); }
     // Pinned agents whose tabs are shown, by address.
     this.tabsOpen = new Set();
     loadPrograms(this);
@@ -193,11 +196,22 @@ export default class Agents extends View {
   }
 
   // An agent's name with its inbox counts right after it.
-  nameCell(t, address, name, color) {
+  nameCell(t, address, name, color, suffix = null) {
     const inbox = this.inboxLine(t, address);
     return h_flex().flex_1().min_w(0).gap(8).items_center()
       .child(div().flex_shrink(1).min_w(0).truncate().text_color(color).child(name))
-      .when(Boolean(inbox), (el) => el.child(inbox));
+      .when(Boolean(inbox), (el) => el.child(inbox))
+      .when(Boolean(suffix), (el) => el.child(suffix));
+  }
+
+  // Folds or opens a nested agent's sub-agents. With Option, every nested agent's, to match the one clicked.
+  toggleNested(address, e, cx) {
+    cx.stop_propagation();
+    const closing = this.nestedOpen.has(address);
+    for (const target of e.modifiers.alt ? this.foldable : [address]) closing ? this.nestedOpen.delete(target) : this.nestedOpen.add(target);
+    const live = new Set(terminals().filter((x) => x.state === "live").map((x) => x.address));
+    localStorage.setItem(NESTED_OPEN, JSON.stringify([...this.nestedOpen].filter((a) => live.has(a))));
+    cx.notify();
   }
 
   jumpRows(all) {
@@ -338,15 +352,18 @@ export default class Agents extends View {
 
   subRow(t, s, shown, compact, namesByAddress = null) {
     const k = s.t;
-    const st = kidStatus(k, this.listed);
-    const on = k.address === shown;
+    const folded = !s.open;
+    const hiddenWorking = folded && s.hidden.some((h) => kidStatus(h, this.listed) === "working");
+    const own = kidStatus(k, this.listed);
+    const st = own === "idle" && hiddenWorking ? "working" : own;
+    const on = k.address === shown || (folded && s.hidden.some((h) => h.address === shown));
     const bright = on || needsUser(this.listed.get(k.address) ?? k.status, this.labelsOf.get(k.address));
     const pic = icon(k.program, 14, bright ? t.foreground : t.muted, !this.coordinators.has(k.address));
     // A sub-agent's questions go to its coordinator, so a blocked sub-agent gets a plain dot, never "Needs you".
     const blockedDot = div().size(7).mx(3).flex_none().rounded(4).bg(t.blocked);
     return h_flex()
       .id(`sub-${k.address}`)
-      .pl(39)
+      .pl(TREE_INDENT)
       .pr(8)
       .rounded(8)
       .h(26)
@@ -357,10 +374,15 @@ export default class Agents extends View {
       .when(on, (el) => el.bg(t.raised))
       .hover((s) => s.bg(t.hover))
       .on_click(() => (this.listed.has(k.address) ? run("pane.focus", { terminal: k.address }) : this.peek(k.address)))
-      .children(treeLines(t, s.lines))
-      .when(Boolean(pic), el => el.child(div().mr(8).child(pic)))
-      .child(this.nameCell(t, k.address, subRowName(k, namesByAddress), bright ? t.foreground : t.muted))
+      .children(treeLines(t, s.lines, s.kids > 0 ? { id: `fold-${k.address}`, open: s.open, toggle: (e, cx) => this.toggleNested(k.address, e, cx) } : null))
+      .child(div().mr(8).w(14).flex_none().when(Boolean(pic), (el) => el.child(pic)))
+      .child(this.nameCell(t, k.address, subRowName(k, namesByAddress), bright ? t.foreground : t.muted, folded ? this.countBadge(t, s.kids) : null))
       .child(st === "blocked" ? blockedDot : this.status(t, { status: st }, compact));
+  }
+
+  // How many sub-agents a folded row holds, in an outline so it doesn't read as an inbox count.
+  countBadge(t, n) {
+    return div().flex_none().px(4).h(14).rounded(4).border(1).border_color(t.border).text_size(10.5).text_color(t.dim).flex().items_center().child(String(n));
   }
 
   // An idle or done agent whose sub-agents, at any depth, are working shows as working.
@@ -408,6 +430,7 @@ export default class Agents extends View {
     this.syncTabBar(every);
     const { list, pinned, rest, rankOf } = this.ordered(all, collapsed);
     setAgentOrder(list.map((a) => a.address));
+    this.foldable = list.flatMap((a) => foldTree(this.tree(all, a.address), () => true)).filter((s) => s.kids > 0).map((s) => s.t.address);
 
     const names = this.names(every);
     const { ownedBy, rest: unownedTabs } = collapsed ? { ownedBy: new Map(), rest: [] } : splitTabs(otherTabs(), pinned);
@@ -416,7 +439,8 @@ export default class Agents extends View {
       const r = row(a, i, subs);
       if (this.folded.has(a.address)) return [r];
       const tabs = ownedBy.get(a.address);
-      const shownSubs = tabs ? continued(subs) : subs;
+      const unfolded = foldTree(subs, (address) => this.nestedOpen.has(address));
+      const shownSubs = tabs ? continued(unfolded) : unfolded;
       const toggle = (_e, cx) => {
         this.tabsOpen.has(a.address) ? this.tabsOpen.delete(a.address) : this.tabsOpen.add(a.address);
         cx.notify();
