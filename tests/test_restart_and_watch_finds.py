@@ -188,6 +188,12 @@ class TestTrustScreenAfterStart(unittest.TestCase):
         self.assertIn("Nothing was typed", str(error))
         self.assertEqual([call.args[0][:2] for call in fake_run.call_args_list], [["hc", "read"]])
 
+    def test_the_trust_heading_alone_is_recognized_with_either_capital(self):
+        for heading in ("Quick safety check: Is this a project you created or one you trust?",
+                        "Quick safety check: is this a project you created or one you trust?"):
+            self.assertTrue(restart_screen.shows_trust_screen(f"\n {heading}\n"))
+        self.assertFalse(restart_screen.shows_trust_screen("❯ ask\n⏺ Trust me, I created this project.\n"))
+
     def test_a_screen_without_the_trust_prompt_still_times_out_with_the_read_hint(self):
         error, _ = self.start_waiting_on("starting up\n")
         self.assertIn("no Claude Code session showed in terminal t26", str(error))

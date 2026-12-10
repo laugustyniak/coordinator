@@ -29,7 +29,7 @@ DISQUALIFYING_IN_CLAUSE = re.compile(
 DISQUALIFYING_ADJACENT = re.compile(r"\b(?:no|with|line|phrase|string)\s*$", re.IGNORECASE)
 
 
-TRUST_SCREEN_MARKERS = ("do you trust the files in this folder", "yes, i trust this folder")
+TRUST_SCREEN_MARKERS = ("is this a project you created or one you trust", "yes, i trust this folder")
 
 
 def shows_trust_screen(screen: str) -> bool:
