@@ -33,11 +33,10 @@ skeleton gave. Without such a skeleton, this part is skipped.
 A report up has three lines and nothing else. "Needs the user" must agree with
 the sending terminal's inbox.needs-you label (read with `hc get`): "no" fails
 when the label is above 0, and "yes" fails when it is 0. The sending terminal
-is the one --terminal names, else the one in the report's <hc from="..."> tag,
-else HC_TERMINAL_ID, for a child that checks its own draft. The inbox removes
-the label when its count is 0, so a missing label counts as 0 on a terminal
-the inbox serves: one with an inbox.session label and no inbox.stop label. A
-label or terminal that cannot be read is noted and does not fail the report.
+is the one --terminal names, else the one in the <hc from="..."> tag that
+starts a line of the report, else HC_TERMINAL_ID, for a child that checks its
+own draft. A label or terminal that cannot be read is noted and does not fail
+the report.
 It may open with "From <domain>, <time>: " and arrive inside <hc from="...">
 tags, which are dropped.
 
@@ -67,8 +66,6 @@ NOTHING_NEW = "nothing new."
 PLACEHOLDER = "<write the news: one to three short sentences>"
 STAMP_FILENAME = "reply-stamp.json"
 NEEDS_YOU_LABEL = "inbox.needs-you"
-INBOX_SESSION_LABEL = "inbox.session"
-INBOX_STOP_LABEL = "inbox.stop"
 
 STATE = r"(?:working|waiting on you(?: \(\d+\))?|blocked|done|idle)"
 DOMAIN_LINE = re.compile(rf"^- (?P<domain>.+?), (?P<state>{STATE}): (?P<news>\S.*)$")
@@ -78,7 +75,7 @@ LIST_ITEM_BREAK = re.compile(r"\n(?=\s*(?:[-*]|\d+\.)\s)")
 NOT_AN_ABBREVIATION = r"(?<!\be\.g\.)(?<!\bi\.e\.)(?<!\bvs\.)(?<!\betc\.)"
 SENTENCE_END = re.compile(NOT_AN_ABBREVIATION + r"(?<=[.!?])[\"')\]]*\s+(?=\S)")
 HC_TAG = re.compile(r"</?hc\b[^>]*>")
-HC_FROM = re.compile(r'<hc\b[^>]*\bfrom="([^"]+)"')
+HC_FROM = re.compile(r'^\s*<hc\s[^>]*?(?<=\s)from="([^"]*)"', re.MULTILINE)
 REPORT_LABELS = ("Result", "Next", "Needs the user")
 DOMAIN_LINE_REST = (
     re.compile(r"(?:question waits|\d+ questions wait) in its tab\."),
@@ -181,27 +178,25 @@ def check_reply(text: str, domains: set[str] = frozenset(), expected: list[tuple
 
 def sending_terminal(text: str, named: str | None) -> str | None:
     """The terminal that sent the report: --terminal, else its <hc from> tag, else HC_TERMINAL_ID."""
+    if named is not None:
+        return named or None
     tagged = HC_FROM.search(text)
-    return named or (tagged and tagged.group(1)) or os.environ.get("HC_TERMINAL_ID") or None
+    return (tagged and tagged.group(1)) or os.environ.get("HC_TERMINAL_ID") or None
 
 
 def needs_you_label(terminal: str | None) -> tuple[int | None, str | None]:
     """The count in the terminal's inbox.needs-you label, or None with the reason it could not be read."""
     if not terminal:
-        return None, "the report has no <hc from> tag and HC_TERMINAL_ID is unset, so the sending terminal is unknown"
+        return None, "--terminal is empty, or the report has no <hc from> tag and HC_TERMINAL_ID is unset, so the sending terminal is unknown"
     try:
         got = subprocess.run(["hc", "get", terminal, "--json"], capture_output=True, text=True, timeout=30)
         if got.returncode != 0:
             return None, f"hc get {terminal} failed: {(got.stderr or got.stdout).strip()[:120]}"
         labels = json.loads(got.stdout).get("labels") or {}
-        if NEEDS_YOU_LABEL in labels:
-            return int(labels[NEEDS_YOU_LABEL]), None
-        if labels.get(INBOX_STOP_LABEL):
-            return None, f"terminal {terminal}'s inbox shows a stop, which hides its counts"
-        if labels.get(INBOX_SESSION_LABEL):
-            return 0, None
-        return None, f"terminal {terminal} has no {NEEDS_YOU_LABEL} label, and no inbox serves it"
-    except (OSError, subprocess.TimeoutExpired, ValueError, AttributeError) as error:
+        return int(labels[NEEDS_YOU_LABEL]), None
+    except KeyError:
+        return None, f"terminal {terminal} has no {NEEDS_YOU_LABEL} label"
+    except (OSError, subprocess.TimeoutExpired, ValueError, AttributeError, TypeError) as error:
         return None, f"terminal {terminal}'s {NEEDS_YOU_LABEL} label could not be read: {error}"
 
 
@@ -210,7 +205,7 @@ def label_problems(needs: str, count: int, terminal: str) -> list[str]:
     if not says_yes and count > 0:
         return [f'"Needs the user: no" but terminal {terminal}\'s {NEEDS_YOU_LABEL} label shows {count}: its inbox holds something for the user']
     if says_yes and count == 0:
-        return [f'"Needs the user: yes" but terminal {terminal}\'s {NEEDS_YOU_LABEL} count is 0: its inbox holds nothing for the user']
+        return [f'"Needs the user: yes" but terminal {terminal}\'s {NEEDS_YOU_LABEL} label shows 0: its inbox holds nothing for the user']
     return []
 
 

@@ -11,6 +11,10 @@ from tests.reply_case import ReplyFormatCase
 class TestReplyCheck(ReplyFormatCase):
     REPLY = "- Web, done: {news}\n- iOS, idle: nothing new.\n"
 
+    def setUp(self):
+        super().setUp()
+        self.stub_terminals()
+
     def test_a_domain_line_over_three_sentences_is_flagged(self):
         three = self.check("reply", self.REPLY.format(news="Levels work. The cap is untested. It reruns later."))
         self.assertEqual(three.returncode, 0, three.stdout)
@@ -124,32 +128,20 @@ class TestReplyCheck(ReplyFormatCase):
         self.assertIn("label shows 1", denied.stdout)
         claimed = self.report_from_terminal("yes, merge #42?", "0")
         self.assertEqual(claimed.returncode, 1)
-        self.assertIn("count is 0", claimed.stdout)
+        self.assertIn("label shows 0", claimed.stdout)
         self.assertEqual(self.report_from_terminal("no", "0").returncode, 0)
         self.assertEqual(self.report_from_terminal("yes, merge #42?", "2").returncode, 0)
 
     def test_a_label_or_terminal_that_cannot_be_read_is_noted_and_does_not_fail_the_report(self):
         no_label = self.report_from_terminal("no", None)
         self.assertEqual(no_label.returncode, 0, no_label.stdout)
-        self.assertIn("has no inbox.needs-you label, and no inbox serves it", no_label.stdout)
-        self.stub_terminals(t5={"inbox.session": "s5", "inbox.stop": "Signed out"})
-        stopped = self.report("yes, merge #42?")
-        self.assertEqual(stopped.returncode, 0, stopped.stdout)
-        self.assertIn("shows a stop", stopped.stdout)
+        self.assertIn("has no inbox.needs-you label", no_label.stdout)
         no_terminal = self.report_from_terminal("no", None, terminal_known=False)
         self.assertEqual(no_terminal.returncode, 0, no_terminal.stdout)
         self.assertIn("was not compared", no_terminal.stdout)
 
-    def test_a_missing_label_on_a_terminal_the_inbox_serves_counts_as_0(self):
-        self.stub_terminals(t5={"inbox.session": "s5"})
-        claimed = self.report("yes, merge #42?")
-        self.assertEqual(claimed.returncode, 1)
-        self.assertIn("t5's inbox.needs-you count is 0", claimed.stdout)
-        self.assertEqual(self.report("no").returncode, 0)
-
     def test_a_received_report_is_checked_against_the_terminal_in_its_hc_tag(self):
-        self.stub_terminals(t0={"inbox.session": "s0", "inbox.needs-you": "2"}, t5={"inbox.session": "s5"},
-                            t7={"inbox.session": "s7", "inbox.needs-you": "1"})
+        self.stub_terminals(t0={"inbox.needs-you": "2"}, t5={"inbox.needs-you": "0"}, t7={"inbox.needs-you": "1"})
         true_no = self.report("no", tag="t5", checked_from="t0")
         self.assertEqual(true_no.returncode, 0, true_no.stdout)
         false_no = self.report("no", tag="t7", checked_from="t0")
@@ -158,6 +150,10 @@ class TestReplyCheck(ReplyFormatCase):
         named = self.report("no", "--terminal", "t7", tag="t5", checked_from="t0")
         self.assertEqual(named.returncode, 1)
         self.assertIn("terminal t7's", named.stdout)
+        quoted = self.sb.root / "quoted.md"
+        quoted.write_text('Result: reply_check.py reads <hc from="t7"> tags.\nNext: Recheck.\nNeeds the user: no\n')
+        own_draft = self.sb.run_script(COORD_SCRIPTS / "reply_check.py", "report", str(quoted), env_extra={"HC_TERMINAL_ID": "t5"})
+        self.assertEqual(own_draft.returncode, 0, own_draft.stdout)
 
     def test_a_missing_file_exits_2(self):
         missing = self.sb.run_script(COORD_SCRIPTS / "reply_check.py", "reply", str(self.sb.root / "none.md"))
