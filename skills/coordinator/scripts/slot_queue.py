@@ -76,7 +76,7 @@ def record(entry: dict) -> None:
 
 @contextmanager
 def log_lock():
-    """Held by delegate_cap.py from reading the log to writing its decision, so two checks decide in turn."""
+    """Held from reading the log to writing a decision, by delegate_cap.py and by a watcher giving a turn, so each decides in turn."""
     LOG.parent.mkdir(parents=True, exist_ok=True)
     with open(f"{LOG}.lock", "a") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX)
@@ -274,43 +274,6 @@ class Slots:
 
     def holds_slot_for(self, domain: str, agent: dict) -> bool:
         return (self.held.get(agent["address"]) or {}).get("domain") == domain
-
-
-class SlotWatch:
-    """A --domain watcher's part: give its coordinator a turn, and return the line that says so."""
-
-    def __init__(self, domain: str):
-        self.domain = domain
-        self.log_seen = None
-        self.entries: list[dict] = []
-        self.free_since = None
-
-    def poll(self, agents: list[dict], now: float | None = None) -> list[str]:
-        now = time.time() if now is None else now
-        try:
-            stat = LOG.stat()
-            seen = (stat.st_size, stat.st_mtime)
-            if seen != self.log_seen:
-                self.log_seen = seen
-                self.entries = read_entries(now)
-            if self.domain not in waiting(self.entries, now):
-                self.free_since = None
-                return []
-            slots = Slots(fleet.Fleet(agents=agents), self.entries, now, awake={self.domain})
-        except Exception:
-            return []
-        if not slots.turn_due(self.domain):
-            self.free_since = None
-            return []
-        if self.free_since is None:
-            self.free_since = now
-        if now - self.free_since < SLOT_FREE_SECONDS:
-            return []
-        record(dict(coordinator=COORDINATOR_PREFIX + self.domain, decision="turn", global_working=slots.occupied))
-        self.free_since = None
-        until = time.strftime("%H:%M", time.localtime(now + TURN_SECONDS))
-        return [f"slot free · {slots.occupied} of {slots.limit} delegates working globally · your turn until {until}: "
-                "run the step you queued in Open through delegate_cap.py"]
 
 
 def clock(at: float) -> str:
