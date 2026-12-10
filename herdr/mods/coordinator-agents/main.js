@@ -11,7 +11,7 @@ import { LABEL, palette, indexOf, nextIndex } from "./colors.js";
 import { buildTree, coordinatorAddresses, foldTree, subRowName } from "./grouping.js";
 import { initJumper, jumpRowsFor, jumpTo, renderJumper } from "./jumper.js";
 import { agentsWithWaitingAsIdle, waitingAsIdle } from "./waiting.js";
-import { tabRequestSteps } from "./tab-requests.js";
+import { RETRY_MS, tabRequestRetryDue, tabRequestSteps } from "./tab-requests.js";
 import { v_flex, h_flex, ScrollHandle } from "gpui-base";
 import { agents, terminals, panes, focused, spaces, machines, run, hc, theme, settings, shared, setShared, setAgentOrder, openOverlay, closeOverlay, props, window, layout } from "herdr";
 
@@ -86,6 +86,9 @@ export default class Agents extends View {
     // Colors written but not yet echoed back as labels, by terminal address.
     this.pendingColors = new Map();
     this.sentTabRequestSteps = new Map();
+    cx.timer.every(RETRY_MS / 3, (cx) => {
+      if (tabRequestRetryDue(this.sentTabRequestSteps, Date.now())) cx.notify();
+    });
     this.listScroll = ScrollHandle.new();
     this.folded = new Set([OTHER_TABS_GROUP]);
     try { this.nestedOpen = new Set(JSON.parse(localStorage.getItem(NESTED_OPEN) ?? "[]")); } catch { this.nestedOpen = new Set(); }
@@ -149,7 +152,7 @@ export default class Agents extends View {
 
   // Only this copy, the sidebar list, acts on tab requests: the jumper and the menus are overlays.
   applyTabRequests(all) {
-    const steps = tabRequestSteps({ terminals: all, spaces: spaces(), machines: machines(), sent: this.sentTabRequestSteps, now: Date.now() });
+    const steps = tabRequestSteps({ terminals: all, panes: panes(), machines: machines(), spaces: spaces(), sent: this.sentTabRequestSteps, now: Date.now() });
     for (const s of steps) {
       if (s.step === "rename") run("tab.rename", { id: s.tab, name: s.name });
       else hc(["label", s.terminal, s.label]);

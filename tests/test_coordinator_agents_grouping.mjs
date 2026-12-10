@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { onlyWaiting } from "../herdr/mods/coordinator-agents/waiting.js";
-import { parseTabRequest, tabRequestSteps } from "../herdr/mods/coordinator-agents/tab-requests.js";
+import { parseTabRequest, tabRequestRetryDue, tabRequestSteps } from "../herdr/mods/coordinator-agents/tab-requests.js";
 import { buildJumpRowElement, buildJumpRows, buildTree, effectiveParent, subRowName } from "../herdr/mods/coordinator-agents/grouping.js";
 
 const needsUser = (status, labels) =>
@@ -302,49 +302,62 @@ test("parseTabRequest takes an id and a tab name, and refuses anything else", ()
   }
 });
 
-test("tabRequestSteps renames a requested tab once, answers once it has the name, then stops", () => {
-  const terminal = (labels) => ({ address: "t5", state: "live", labels: { "fleet.domain": "web", "herdr.tab": "tb1", "coordinator.tab-request": "r1:web [login]", ...labels } });
-  const space = (tab) => [{ tabs: [{ id: "tb1", name: "3", named: false, ...tab }] }];
+test("tabRequestSteps renames a requested tab once, answers once it has the name, and never renames it again", () => {
+  const terminal = (labels) => ({ address: "t5", state: "live", labels: { "fleet.domain": "web", "coordinator.tab-request": "r1:web [login]", ...labels } });
+  const panes = [{ pane: "p1", terminal: "t5", tab: "tb1" }];
   const machines = [{ name: null, layout: "ready" }];
   const sent = new Map();
-  const steps = (labels, tab, now) => tabRequestSteps({ terminals: [terminal(labels)], spaces: space(tab), machines, sent, now });
+  const steps = (labels, tab, now) => tabRequestSteps({ terminals: [terminal(labels)], panes, machines, spaces: [{ tabs: [{ id: "tb1", name: "3", named: false, ...tab }] }], sent, now });
+  const answer = { step: "answer", terminal: "t5", label: "coordinator.tab-named=r1" };
 
   assert.deepEqual(steps({}, {}, 0), [{ step: "rename", tab: "tb1", name: "web [login]" }]);
   assert.deepEqual(steps({}, {}, 1000), []);
-  assert.deepEqual(steps({}, { name: "web [login]", named: true }, 2000), [{ step: "answer", terminal: "t5", label: "coordinator.tab-named=r1" }]);
-  assert.deepEqual(steps({}, { name: "web [login]", named: true }, 3000), []);
-  assert.deepEqual(steps({ "coordinator.tab-named": "r1" }, { name: "Renamed by hand", named: true }, 4000), []);
+  assert.deepEqual(steps({}, { name: "web [login]", named: true }, 2000), [answer]);
+  assert.deepEqual(steps({}, { name: "Renamed by hand", named: true }, 3000), []);
+  assert.deepEqual(steps({}, { name: "Renamed by hand", named: true }, 40000), [answer]);
+  assert.deepEqual(steps({ "coordinator.tab-named": "r1" }, { name: "Renamed by hand", named: true }, 50000), []);
+  assert.deepEqual(steps({ "coordinator.tab-named": "r0" }, { name: "Renamed by hand", named: true }, 51000), [answer]);
+  assert.deepEqual(tabRequestSteps({ terminals: [], panes, machines, spaces: [], sent, now: 52000 }), []);
   assert.equal(sent.size, 0);
 });
 
-test("tabRequestSteps retries a rename that never landed, at most three times", () => {
-  const terminals = [{ address: "t5", state: "live", labels: { "fleet.domain": "web", "herdr.tab": "tb1", "coordinator.tab-request": "r1:Web" } }];
+test("tabRequestSteps retries a rename that never landed, at most three times, and says when a retry is due", () => {
+  const terminals = [{ address: "t5", state: "live", labels: { "fleet.domain": "web", "coordinator.tab-request": "r1:Web" } }];
   const spaces = [{ tabs: [{ id: "tb1", name: "1", named: false }] }];
   const sent = new Map();
-  const at = (now) => tabRequestSteps({ terminals, spaces, machines: [{ name: null, layout: "ready" }], sent, now }).length;
-  assert.deepEqual([0, 29999, 30000, 45000, 60000, 90000, 200000].map(at), [1, 0, 1, 0, 1, 0, 0]);
+  const at = (now) => tabRequestSteps({ terminals, panes: [{ terminal: "t5", tab: "tb1" }], machines: [{ name: null, layout: "ready" }], spaces, sent, now }).length;
+  assert.equal(at(0), 1);
+  assert.deepEqual([29999, 30000].map((now) => tabRequestRetryDue(sent, now)), [false, true]);
+  assert.deepEqual([29999, 30000, 45000, 60000, 90000, 200000].map(at), [0, 1, 0, 1, 0, 0]);
+  assert.equal(tabRequestRetryDue(sent, 200000), false);
 });
 
-test("tabRequestSteps waits for a remote machine's layout and names the tab by its machine-prefixed id", () => {
-  const terminals = [{ address: "m2/t8", state: "live", labels: { "fleet.domain": "web", "herdr.tab": "tb9", "coordinator.tab-request": "r2:Web App" } }];
-  const spaces = [{ machine: "m2", tabs: [{ id: "m2/tb9", name: "1", named: false }] }];
-  const at = (layout) => tabRequestSteps({ terminals, spaces, machines: [{ name: null, layout: "ready" }, { name: "m2", layout }], sent: new Map(), now: 0 });
+test("tabRequestSteps waits for a remote machine's layout and names the tab its pane is in", () => {
+  const terminals = [{ address: "m2/t8", state: "live", labels: { "fleet.domain": "web", "herdr.tab": "tb-other", "coordinator.tab-request": "r2:Web App" } }];
+  const panes = [{ terminal: "m2/t8", tab: "m2/tb9" }];
+  const spaces = [{ machine: "m2", tabs: [{ id: "m2/tb9", name: "1", named: false }, { id: "m2/tb-other", name: "Taxes", named: true }] }];
+  const at = (layout) => tabRequestSteps({ terminals, panes, machines: [{ name: null, layout: "ready" }, { name: "m2", layout }], spaces, sent: new Map(), now: 0 });
   assert.deepEqual(at("loading"), []);
   assert.deepEqual(at("unavailable"), []);
   assert.deepEqual(at("ready"), [{ step: "rename", tab: "m2/tb9", name: "Web App" }]);
 });
 
-test("tabRequestSteps acts only on live fleet terminals with a request, a valid name and a tab on their own machine", () => {
-  const base = { "fleet.domain": "web", "herdr.tab": "tb1", "coordinator.tab-request": "r1:Web" };
+test("tabRequestSteps acts only on live fleet terminals with a request, a valid name and a pane on their own machine", () => {
+  const request = { "fleet.domain": "web", "coordinator.tab-request": "r1:Web" };
+  const panes = [
+    { terminal: "t1", tab: "tb1" }, { terminal: "t2", tab: "tb1" }, { terminal: "t3", tab: "tb1" },
+    { terminal: "t6", tab: "m2/tb1" }, { terminal: "t7", tab: "tb1" }, { terminal: "m2/t8", tab: "tb1" },
+  ];
   const spaces = [{ tabs: [{ id: "tb1", name: "1", named: false }, { id: "m2/tb1", name: "1", named: false }] }];
   const machines = [{ name: null, layout: "ready" }, { name: "m2", layout: "ready" }];
   const ignored = [
-    { address: "t1", state: "live", labels: { ...base, "fleet.domain": undefined } },
-    { address: "t2", state: "finished", labels: base },
-    { address: "t3", state: "live", labels: { ...base, "coordinator.tab-request": "r1:bad\nname" } },
-    { address: "t4", state: "live", labels: { ...base, "herdr.tab": "tb-missing" } },
-    { address: "t6", state: "live", labels: { ...base, "herdr.tab": "m2/tb1" } },
-    { address: "t7", state: "live", labels: { "herdr.tab": "tb1", "coordinator.tab-request": "r1:Web" } },
+    { address: "t1", state: "live", labels: { ...request, "fleet.domain": undefined } },
+    { address: "t2", state: "finished", labels: request },
+    { address: "t3", state: "live", labels: { ...request, "coordinator.tab-request": "r1:bad\nname" } },
+    { address: "t4", state: "live", labels: { ...request, "herdr.tab": "tb1" } },
+    { address: "t6", state: "live", labels: request },
+    { address: "t7", state: "live", labels: { "coordinator.tab-request": "r1:Web" } },
+    { address: "m2/t8", state: "live", labels: request },
   ];
-  assert.deepEqual(tabRequestSteps({ terminals: ignored, spaces, machines, sent: new Map(), now: 0 }), []);
+  assert.deepEqual(tabRequestSteps({ terminals: ignored, panes, machines, spaces, sent: new Map(), now: 0 }), []);
 });

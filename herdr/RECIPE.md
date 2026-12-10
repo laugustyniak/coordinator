@@ -258,7 +258,7 @@ This layout adds the rest.
 ### Programs and files
 
 - The agents mod runs `hc label <terminal> herdr.color=<slot>` for each agent without a valid slot, and when a color is picked.
-- After a `coordinator.tab-request` rename, it runs `hc label <terminal> coordinator.tab-named=<id>`.
+- It runs `hc label <terminal> coordinator.tab-named=<id>` once a tab has the name a `coordinator.tab-request` asked for.
 - The spaces mod runs `git rev-parse --path-format=absolute --show-toplevel` and `git rev-parse --path-format=absolute --git-common-dir` through `exec`.
 - For a folder in a repo, it then runs `git symbolic-ref -q HEAD` and `git rev-list --left-right --count HEAD...@{upstream}`.
 - Each `git` runs on the machine the space lives on, in the space's folder.
@@ -276,6 +276,7 @@ This layout adds the rest.
 
 - `herdr.pinned` is written by `terminal.pin`. The mod reads it as `pinned` in `agents()`.
 - `herdr.color` holds a slot from 0 to 11.
+- `coordinator.tab-request=<id>:<name>` asks the agents mod to name a tab. `tab-requests.js` has the rules.
 - `inbox.stop`, `inbox.needs-you`, `inbox.findings` and `inbox.prs` are written by the inbox plugin. The mod only reads them.
 - The shared keys `agents.sort`, `space.colors`, `sidebar.width` and `sidebar.collapsed` are the same ones Herdr's shipped mods use.
 - The shared keys `agents.pinned.order`, `spaces.folded`, `spaces.weight` and `coordinator.latest` are new. `agents.pinned.order` lists pinned addresses in the dragged order. `coordinator.latest` holds the newest version found on GitHub and when it was found, as `{ checkedAt, version }`.
