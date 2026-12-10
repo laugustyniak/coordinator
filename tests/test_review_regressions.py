@@ -256,7 +256,7 @@ class TestConfigAndIntegrationsRegressions(unittest.TestCase):
         self.assertIn("asks=8", data["setup"])
 
         # Domain split_inbox=true is not vetoed when global split_inbox=false.
-        import coordinator_restart
+        import inbox_panel
         self.sb.config_path.write_text(json.dumps({
             "notes_dir": str(alt_notes),
             "state_dir": str(alt_state),
@@ -266,12 +266,12 @@ class TestConfigAndIntegrationsRegressions(unittest.TestCase):
         eff_demo = config.effective_config("demo", base=config.load_config(self.sb.config_path), config_path=self.sb.config_path)
         calls = []
         with mock.patch.object(config, "CONFIG", config.load_config(self.sb.config_path)), \
-             mock.patch.object(coordinator_restart.inbox_state, "inbox_store", return_value=Path("/tmp/inbox.json")), \
-             mock.patch.object(coordinator_restart.fleet, "terminal_or_none", return_value={"labels": {}}), \
-             mock.patch.object(coordinator_restart, "run", side_effect=lambda cmd: calls.append(cmd) or json.dumps(
+             mock.patch.object(inbox_panel.inbox_state, "inbox_store", return_value=Path("/tmp/inbox.json")), \
+             mock.patch.object(inbox_panel.fleet, "terminal_or_none", return_value={"labels": {}}), \
+             mock.patch.object(inbox_panel, "run", side_effect=lambda cmd: calls.append(cmd) or json.dumps(
                  {"spaces": [{"tabs": [{"terminals": [{"terminal": "t1", "pane": "p1"}]}]}]} if cmd[:2] == ["herdr-app", "ls"] else {"pane": "p2"}
              )):
-            coordinator_restart.open_inbox_panel("t1", split_inbox=eff_demo["herdr"]["split_inbox"], inbox_mode=eff_demo["inbox"])
+            inbox_panel.open_inbox_panel("t1", split_inbox=eff_demo["herdr"]["split_inbox"], inbox_mode=eff_demo["inbox"])
         self.assertTrue(any(c[:3] == ["herdr-app", "do", "pane.split"] for c in calls))
 
         # delegate_env: null in profile or domain raises ValueError instead of AttributeError.
@@ -283,6 +283,48 @@ class TestConfigAndIntegrationsRegressions(unittest.TestCase):
             bad_path.write_text(json.dumps(bad))
             with self.assertRaises(ValueError):
                 config.load_config(bad_path)
+
+    def test_inbox_panel_label_naming_a_closed_pane_is_replaced_and_one_naming_an_open_pane_is_kept(self):
+        inbox_file = self.sb.root / "inbox_store.json"
+        inbox_file.write_text("{}")
+        self.sb.config_path.write_text(json.dumps({
+            "notes_dir": str(self.sb.backlog_dir),
+            "state_dir": str(self.sb.state_dir),
+            "check_for_updates": False,
+            "inbox_store": str(inbox_file),
+        }))
+        run_log = self.sb.root / "panel.log"
+        labelled = self.sb.root / "panel_label"
+        self.sb.write_stub("hc", (
+            'cmd="$1"; shift\n'
+            f'if [ "$cmd" = "get" ]; then printf \'{{"labels":{{"inbox.panel":"%s"}}}}\' "$(cat "{labelled}")"; exit 0; fi\n'
+            f'echo "hc $cmd $*" >> "{run_log}"\n'
+        ))
+        self.sb.write_stub("herdr-app", (
+            'cmd="$1"; shift; sub="$1"; shift\n'
+            f'echo "herdr-app $cmd $sub $*" >> "{run_log}"\n'
+            'if [ "$cmd" = "ls" ]; then printf \'{"spaces":[{"tabs":[{"terminals":[{"terminal":"t1","pane":"p1"}]}]}]}\'; exit 0; fi\n'
+            'if [ "$sub" = "pane.focus" ]; then\n'
+            '  case "$*" in *pclosed*) printf \'{"error":"no such pane"}\'; exit 1;; esac\n'
+            '  exit 0\n'
+            'fi\n'
+            'printf \'{"pane":"pnew"}\'\n'
+        ))
+        code = "import inbox_panel; inbox_panel.open_inbox_panel('t1', split_inbox=True, inbox_mode='on')"
+
+        labelled.write_text("popen")
+        kept = self.sb.run_python(code)
+        self.assertEqual(kept.returncode, 0, kept.stderr)
+        self.assertNotIn("pane.split", run_log.read_text())
+        self.assertNotIn("hc label", run_log.read_text())
+
+        run_log.write_text("")
+        labelled.write_text("pclosed")
+        replaced = self.sb.run_python(code)
+        self.assertEqual(replaced.returncode, 0, replaced.stderr)
+        log = run_log.read_text()
+        self.assertLess(log.index("hc label t1 inbox.panel=\n"), log.index("pane.split"))
+        self.assertIn("hc label t1 inbox.panel=pnew", log)
 
     def test_inbox_off_and_github_off_suppress_leaks(self):
         self.sb.write_notes("demo", "## Boundary\nStay.\n## Open\n- task: d1 `sess-1`\n")
