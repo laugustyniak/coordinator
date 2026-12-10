@@ -118,6 +118,10 @@ They never end the watch on their own:
 
 A delegate ended with delegate_end.py prints no `gone` and no `no agent`.
 
+`no fleet · <reason>` is printed once at the start when hc is not on PATH.
+The watcher then watches only pull requests, issues and due dates. It needs
+nothing.
+
 `alive` is printed every 10 minutes while nothing fires, so Claude Code
 sees output and sends no quiet-task check-in. It needs nothing.
 

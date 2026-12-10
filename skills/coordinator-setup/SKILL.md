@@ -21,12 +21,12 @@ python3 ~/.claude/skills/coordinator/scripts/config_ctl.py --detect
 Summarize in a few short lines:
 - Machine OS and Python version
 - Base tools (`claude`, `git`, `python3`)
-- Session runtime (`hc` and `Herdr.app` — required for full `/coordinator` sessions today; `fleet-sweep`, `backlog_check.py`, and `config_ctl.py` work standalone without Herdr)
+- Session runtime (`hc` and `Herdr.app` — required to start delegates. Without them a coordinator still prints its notes and status with `fleet_status.py --resume <domain>`, with no fleet listed, and `fleet-sweep`, `backlog_check.py` and `config_ctl.py` work)
 - Optional integration tools (`gh` login status for PR and issue watching, `tmux`, `inbox` plugin)
 - Whether `~/.config/coordinator/config.json` and `instructions.md` exist and pass validation
 - Whether the `compact` SessionStart hook and `watcher_check.py` scheduler are installed
 
-If a required tool is missing (`claude`, `git`, `python3`, or `hc`/`Herdr.app` when they want `/coordinator` sessions), show the user how to install it and wait for them to confirm before moving on.
+If a required tool is missing (`claude`, `git`, `python3`, or `hc`/`Herdr.app` when they want delegates), show the user how to install it and wait for them to confirm before moving on.
 
 ## 2. Ask what to customize
 

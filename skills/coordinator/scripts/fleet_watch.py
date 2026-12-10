@@ -194,7 +194,10 @@ def main():
     inbox_enabled = effective["inbox"] != "off"
     new_prs_enabled = effective["new_prs"] != "none"
     slot_watch = SlotWatch(args.domain) if args.domain else None
-    event_stream = HcEventStream(domain=args.domain if (args.domain and not args.agent) else None)
+    fleet_shown = fleet.hc_on_path()
+    if not fleet_shown:
+        print(f"no fleet · {fleet.FLEET_NOT_SHOWN}", flush=True)
+    event_stream = HcEventStream(domain=args.domain if (args.domain and not args.agent) else None, enabled=fleet_shown)
 
     def handle_sigterm(signum, frame):
         event_stream.close()
@@ -217,7 +220,7 @@ def main():
     due_fired = saved.get("due_fired") if isinstance(saved.get("due_fired"), list) else []
     issues_seen = saved.get("issues") if isinstance(saved.get("issues"), dict) else {}
     later_reviewed = saved.get("later_reviewed") if isinstance(saved.get("later_reviewed"), dict) else {}
-    last_agents = None
+    last_agents = None if fleet_shown else []
     owner_session = os.environ.get("CLAUDE_CODE_SESSION_ID")
     started_at = time.time()
     agents_ok_at = started_at
@@ -260,9 +263,9 @@ def main():
             if parent_shell_gone():
                 return end("parent gone")
 
-            agents = live_agents(changed_at)
+            agents = live_agents(changed_at) if fleet_shown else None
             if agents is None:
-                if clock.awake_seconds_since(agents_ok_at) >= BLIND_SECONDS:
+                if fleet_shown and clock.awake_seconds_since(agents_ok_at) >= BLIND_SECONDS:
                     return end(f"blind hc · hc ls failed for {BLIND_SECONDS // 60} minutes")
             else:
                 agents_ok_at = time.time()

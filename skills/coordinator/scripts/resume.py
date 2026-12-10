@@ -180,7 +180,10 @@ def after_compaction_block(state: dict) -> str:
     live = [d for d in state["delegates"] if d["status"] != "ended"]
     ended = len(state["delegates"]) - len(live)
 
-    out = [watcher_line(domain), ""]
+    out = [watcher_line(domain)]
+    if state["not_shown"]:
+        out.append(state["not_shown"])
+    out.append("")
     if asks:
         waiting = sum(ask["count"] for ask in asks)
         out.append(f"Waiting on the user ({waiting}):")
