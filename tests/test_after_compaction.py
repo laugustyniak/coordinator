@@ -82,6 +82,11 @@ class TestAfterCompaction(unittest.TestCase):
         self.assertIn("notes  Ask: red or blue?", res.stdout)
         self.assertNotIn("Nothing waits", res.stdout)
 
+    def test_lists_an_ask_on_its_own_line_after_a_title_and_does_not_cut_it_at_vs(self):
+        self.sb.write_notes("demo", "# demo\n\n## Boundary\nOwns demo.\n\n## Open\n- **Query API** (PR #212)\n  Ask: keep vs. remove the old endpoint?\n", "## Later\n\n## Done\n")
+        self.terms.write_text(json.dumps([self.coordinator()]))
+        self.assertIn("notes  Ask: keep vs. remove the old endpoint?", self.run_mode().stdout)
+
     def test_does_not_count_an_ask_in_open_a_second_time_when_the_inbox_holds_it(self):
         self.sb.write_notes("demo", "# demo\n\n## Boundary\nOwns demo.\n\n## Open\n- Item one. Ask: red or blue?\n", "## Later\n\n## Done\n")
         self.save([self.coordinator()], {"sess-t1": [{"kind": "question", "ask": "red or blue?", "at": 0}]})

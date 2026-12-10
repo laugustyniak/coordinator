@@ -48,7 +48,7 @@ FENCE = re.compile(r"^\s*(?:```|~~~)")
 HOLDS_AN_ASK = re.compile(r"(?<!\w)Ask:")
 STARTS_AN_ASK = re.compile(r"^(?:[-*+]|\d+[.)])?\s*(?:\*\*)?Ask:")
 OPEN_BEFORE_RESTART = re.compile(r"\bopen before restart\b", re.IGNORECASE)
-END_OF_SENTENCE = re.compile(r"(?<=[.?!])[\"”)*]*\s+(?=[-*`(\"“A-Z0-9])")
+END_OF_SENTENCE = re.compile(r"(?<!\be\.g\.)(?<!\bi\.e\.)(?<!\bvs\.)(?<=[.?!])[\"”)*]*\s+(?=[-*`(\"“A-Z0-9])")
 HOME_PATH = re.compile(r"(?<![\w.:/~@%+<>}-])~/[\w.@%+-]+(?:/[\w.@%+-]*)*")
 ABSOLUTE_PATH = re.compile(r"(?<![\w.:/~@%+<>}-])/[\w.@%+-]+(?:/[\w.@%+-]+)+/?")
 WORDS_TRIED_AFTER_A_PATH = 8
@@ -73,7 +73,7 @@ def sentences(text: str) -> list[str]:
     """Each sentence of each list item or paragraph, so that one changed sentence in a long item reads as one loss."""
     blocks: list[list[str]] = [[]]
     for line in text.splitlines():
-        if not line.strip() or line.lstrip().startswith(("- ", "* ", "#")):
+        if not line.strip() or LIST_ITEM.match(line.lstrip()) or line.lstrip().startswith("#") or STARTS_AN_ASK.match(line):
             blocks.append([])
         blocks[-1].append(line)
     return [s for block in blocks for s in END_OF_SENTENCE.split(collapsed(" ".join(block))) if s]
@@ -85,9 +85,9 @@ def holds_an_open_ask(sentence: str, extra: list[re.Pattern]) -> bool:
 
 
 def open_asks(open_section: str) -> list[str]:
-    """The sentences of the Open section that hold an ask, such as one that starts "Ask:", without a list marker."""
+    """The sentences of the Open section that hold an ask, such as one that starts "Ask:", without a list marker or bold marks."""
     extra = configured_patterns("open_ask_patterns", lambda pattern: pattern)
-    return [LIST_ITEM.sub("", sentence, count=1) for sentence in sentences(open_section) if holds_an_open_ask(sentence, extra)]
+    return [LIST_ITEM.sub("", sentence, count=1).replace("**", "") for sentence in sentences(open_section) if holds_an_open_ask(sentence, extra)]
 
 
 def sections(text: str) -> dict[str, str]:

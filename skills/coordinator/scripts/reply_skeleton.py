@@ -140,6 +140,11 @@ def display_name(coordinators: list[dict], domain: str) -> str:
     return domain
 
 
+def inbox_holds_asks(args: argparse.Namespace, domain: str) -> bool:
+    """The inbox is on for the domain and its saved state exists, so it, not the notes, holds the asks."""
+    return inbox_state.is_installed(inbox_state.store_to_read(args.inbox_store, config.effective_config(domain)["inbox"] != "off"))
+
+
 def notes_open_section(domain: str) -> str:
     """The domain's Open section, empty for a domain with no notes file."""
     try:
@@ -205,13 +210,12 @@ def collect(args: argparse.Namespace) -> dict:
                   for domain, agents in coordinators.items()}
     domains = [domain for domain, is_child in under_meta.items() if is_child]
     domains += [domain for domain in constituent_domains(portfolio) if domain != portfolio and domain not in domains]
-    inbox_file = inbox_state.store_to_read(args.inbox_store, config.effective_config(portfolio)["inbox"] != "off")
-    saved_inbox = inbox_state.saved_inbox(inbox_file)
-    inbox_holds_asks = inbox_state.is_installed(inbox_file)
+    saved_inbox = inbox_state.saved_inbox(inbox_state.store_to_read(
+        args.inbox_store, config.effective_config(portfolio)["inbox"] != "off"))
 
     needs_you = asks_of(meta, saved_inbox)
-    if not inbox_holds_asks:
-        needs_you += [shortened(ask) for ask in backlog.open_asks(open_items)]
+    if not needs_you and not inbox_holds_asks(args, portfolio):
+        needs_you = [shortened(ask) for ask in backlog.open_asks(open_items)]
     names = {domain: display_name(coordinators.get(domain, []), domain) for domain in domains}
     shared = {name for name in names.values() if list(names.values()).count(name) > 1}
     names = {domain: domain if name in shared else name for domain, name in names.items()}
@@ -224,8 +228,8 @@ def collect(args: argparse.Namespace) -> dict:
             delegates = []
         agents = [*own, *delegates]
         asks = [ask for agent in agents for ask in asks_of(agent, saved_inbox)]
-        if not inbox_holds_asks:
-            asks += [shortened(ask) for ask in backlog.open_asks(notes_open_section(domain))]
+        if agents and not asks and not inbox_holds_asks(args, domain):
+            asks = [shortened(ask) for ask in backlog.open_asks(notes_open_section(domain))]
         if len(own) > 1:
             needs_you.append(f"{names[domain]}: {len(own)} coordinators run this domain, {', '.join(a['address'] for a in own)}.")
         needs_you += [f"{names[domain]}: blocked, read terminal {agent['address']}."
