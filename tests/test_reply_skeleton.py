@@ -52,6 +52,25 @@ class TestSkeleton(ReplyFormatCase):
         self.assertIn("Needs you: alpha: blocked, read terminal t1.", blocked.stdout)
         self.assertIn("- alpha, blocked", blocked.stdout)
 
+    def test_counts_the_asks_in_a_childs_notes_when_the_inbox_has_no_saved_state(self):
+        self.sb.write_notes("alpha", NOTES.format("alpha", "- Pick a color. Ask: red or blue?"))
+        self.set_terminals(coordinator("t1", "alpha", "idle", parent="t0"))
+        self.assertEqual(self.skeleton().stdout.splitlines(), [
+            f"- alpha, waiting on you (1): {PLACEHOLDER}",
+            "Needs you: alpha: question waits in its tab.",
+        ])
+
+    def test_counts_the_meta_coordinators_own_ask_in_open_when_the_inbox_has_no_saved_state(self):
+        self.sb.write_notes("portfolio", NOTES.format("portfolio", "- Ask: which domain goes first?"))
+        self.set_terminals(coordinator("t1", "alpha", "idle", parent="t0"))
+        self.assertIn("Needs you: Ask: which domain goes first?", self.skeleton().stdout.splitlines())
+
+    def test_does_not_count_a_childs_ask_in_notes_when_the_inbox_holds_it(self):
+        self.sb.write_notes("alpha", NOTES.format("alpha", "- Pick a color. Ask: red or blue?"))
+        self.set_terminals(coordinator("t1", "alpha", "idle", parent="t0", session="sess-alpha"))
+        self.set_asks(**{"sess-alpha": ["red or blue?"]})
+        self.assertEqual(self.skeleton().stdout.count("question waits"), 1)
+
     def test_a_turn_that_ended_with_a_background_task_running_still_counts_as_working(self):
         busy = coordinator("t1", "alpha", "working", parent="t0")
         busy["status"]["msg"] = "1 shell still running"

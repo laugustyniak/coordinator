@@ -16,6 +16,10 @@ after the snapshot --sent recorded for it, and "nothing new." on the others.
 Before any --sent, every domain changed.
 The records are in <state_dir>/reply-stamp.json, under one lock.
 
+Without the inbox mod's saved state, a domain's asks are the sentences of its
+notes' Open section that hold one, such as "Ask: ...", and the
+meta-coordinator's own are in the portfolio notes' Open section.
+
 A question the meta-coordinator owns keeps its text, and may end in "?". A
 child's question is a pointer with no ask text, "<domain>: question waits in
 its tab.", so the user answers it once, in the child's own tab.
@@ -68,6 +72,7 @@ from contextlib import contextmanager
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import backlog  # noqa: E402
 import config  # noqa: E402
 import fleet  # noqa: E402
 import inbox_state  # noqa: E402
@@ -135,6 +140,14 @@ def display_name(coordinators: list[dict], domain: str) -> str:
     return domain
 
 
+def notes_open_section(domain: str) -> str:
+    """The domain's Open section, empty for a domain with no notes file."""
+    try:
+        return open_section_of(domain)
+    except CheckError:
+        return ""
+
+
 def constituent_domains(portfolio: str) -> list[str]:
     """The domains the portfolio notes' Boundary section lists after its "Constituent domains" line,
     by the first backticked word of each bullet."""
@@ -192,14 +205,13 @@ def collect(args: argparse.Namespace) -> dict:
                   for domain, agents in coordinators.items()}
     domains = [domain for domain, is_child in under_meta.items() if is_child]
     domains += [domain for domain in constituent_domains(portfolio) if domain != portfolio and domain not in domains]
-    if args.inbox_store:
-        saved_inbox = inbox_state.saved_inbox(Path(args.inbox_store))
-    elif config.effective_config(portfolio)["inbox"] == "off":
-        saved_inbox = {}
-    else:
-        saved_inbox = inbox_state.saved_inbox(inbox_state.inbox_store())
+    inbox_file = inbox_state.store_to_read(args.inbox_store, config.effective_config(portfolio)["inbox"] != "off")
+    saved_inbox = inbox_state.saved_inbox(inbox_file)
+    inbox_holds_asks = inbox_state.is_installed(inbox_file)
 
     needs_you = asks_of(meta, saved_inbox)
+    if not inbox_holds_asks:
+        needs_you += [shortened(ask) for ask in backlog.open_asks(open_items)]
     names = {domain: display_name(coordinators.get(domain, []), domain) for domain in domains}
     shared = {name for name in names.values() if list(names.values()).count(name) > 1}
     names = {domain: domain if name in shared else name for domain, name in names.items()}
@@ -212,6 +224,8 @@ def collect(args: argparse.Namespace) -> dict:
             delegates = []
         agents = [*own, *delegates]
         asks = [ask for agent in agents for ask in asks_of(agent, saved_inbox)]
+        if not inbox_holds_asks:
+            asks += [shortened(ask) for ask in backlog.open_asks(notes_open_section(domain))]
         if len(own) > 1:
             needs_you.append(f"{names[domain]}: {len(own)} coordinators run this domain, {', '.join(a['address'] for a in own)}.")
         needs_you += [f"{names[domain]}: blocked, read terminal {agent['address']}."

@@ -70,6 +70,7 @@ import fleet  # noqa: E402
 import inbox_state  # noqa: E402
 import slot_queue  # noqa: E402
 from fleet import CheckError, age, parse_time, repo_of  # noqa: E402
+from notes_asks import notes_asks  # noqa: E402
 from pr_waits import waits_on  # noqa: E402
 from resume import after_compaction_text, resume_text  # noqa: E402
 from status_prs import fetch_pull_requests  # noqa: E402
@@ -111,12 +112,8 @@ def collect(args: argparse.Namespace, quick: bool = False) -> dict:
             pull_requests[slug] = fetch_pull_requests(slug, now)
 
     inbox_enabled = bool(args.inbox_store) or effective["inbox"] != "off"
-    if args.inbox_store:
-        saved_inbox = inbox_state.saved_inbox(Path(args.inbox_store))
-    elif not inbox_enabled:
-        saved_inbox = {}
-    else:
-        saved_inbox = inbox_state.saved_inbox(inbox_state.inbox_store())
+    inbox_file = inbox_state.store_to_read(args.inbox_store, inbox_enabled)
+    saved_inbox = inbox_state.saved_inbox(inbox_file)
 
     def asks_of(agent: dict, holder: str) -> list[dict]:
         session = saved_inbox.get(fleet.session_of(agent))
@@ -142,6 +139,7 @@ def collect(args: argparse.Namespace, quick: bool = False) -> dict:
         ]
 
     asks = asks_of(coordinator, "coordinator") if coordinator else []
+    asks += notes_asks(domain, inbox_file)
     findings: list[dict] = []
     def pull_request_at(cwd: str) -> tuple[str | None, str | None, str | None, dict | None]:
         if quick:

@@ -73,6 +73,22 @@ class TestAfterCompaction(unittest.TestCase):
         self.assertEqual(len(res.stdout.splitlines()), 1)
         self.assertIn("could not check the fleet after compaction", res.stdout)
 
+    def test_counts_the_asks_in_open_when_the_inbox_has_no_saved_state(self):
+        self.sb.write_notes("demo", "# demo\n\n## Boundary\nOwns demo.\n\n## Open\n- Item one. Ask: red or blue?\n", "## Later\n\n## Done\n")
+        self.terms.write_text(json.dumps([self.coordinator()]))
+        res = self.run_mode()
+        self.assertEqual(res.returncode, 0, res.stdout + res.stderr)
+        self.assertIn("Waiting on the user (1):", res.stdout.splitlines())
+        self.assertIn("notes  Ask: red or blue?", res.stdout)
+        self.assertNotIn("Nothing waits", res.stdout)
+
+    def test_does_not_count_an_ask_in_open_a_second_time_when_the_inbox_holds_it(self):
+        self.sb.write_notes("demo", "# demo\n\n## Boundary\nOwns demo.\n\n## Open\n- Item one. Ask: red or blue?\n", "## Later\n\n## Done\n")
+        self.save([self.coordinator()], {"sess-t1": [{"kind": "question", "ask": "red or blue?", "at": 0}]})
+        res = self.run_mode()
+        self.assertIn("Waiting on the user (1):", res.stdout.splitlines())
+        self.assertNotIn("notes  Ask:", res.stdout)
+
     def test_prints_nothing_outside_a_coordinator_terminal(self):
         self.save([self.coordinator(), self.delegate("t2", "build it")])
         for terminal in ("t2", "t9", None):
