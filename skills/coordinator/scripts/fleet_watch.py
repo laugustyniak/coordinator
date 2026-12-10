@@ -34,7 +34,7 @@ from mac_clock import MacClock  # noqa: E402
 from slot_queue import SlotWatch  # noqa: E402
 from update_check import update_line  # noqa: E402
 from waiting_label import declare_waiting  # noqa: E402
-from watch_cache import (AgentCache, StateSaver, failures_carried_over, github_blind_line,  # noqa: E402
+from watch_cache import (StateSaver, failures_carried_over, github_blind_line,  # noqa: E402
                          load_json as load, pr_poll_delay, prune_state, save_json_atomic as save)
 from watch_agents import agent_events, agent_snapshot, ended_delegates, was_ended  # noqa: E402
 import watch_help  # noqa: E402
@@ -48,10 +48,10 @@ from watch_prs import confirm_reviews, ended_lines, pr_events, pr_snapshot  # no
 from watch_rules import rule_lines  # noqa: E402
 
 
-def live_agents(cache=None):
-    """Every live agent, or None when herdr-core could not be read."""
+def live_agents(changed_at):
+    """Every live agent as read after changed_at, or None when herdr-core could not be read."""
     try:
-        return cache.load() if cache is not None else fleet.load_agents()
+        return fleet.load_agents(fresh_after=changed_at)
     except Exception:
         return None
 
@@ -226,7 +226,7 @@ def main():
     clock = MacClock(saved.get("clock"))
     owner_missing_since = None
     name_missing_since = {name: None for name in args.agent if not agents_seen.get(name, {}).get("present")}
-    agent_cache = AgentCache()
+    changed_at = started_at
     state_saver = StateSaver(args.state)
     gh_failures = 0
     last_open_numbers = {}
@@ -260,7 +260,7 @@ def main():
             if parent_shell_gone():
                 return end("parent gone")
 
-            agents = live_agents(agent_cache)
+            agents = live_agents(changed_at)
             if agents is None:
                 if clock.awake_seconds_since(agents_ok_at) >= BLIND_SECONDS:
                     return end(f"blind hc · hc ls failed for {BLIND_SECONDS // 60} minutes")
@@ -405,7 +405,7 @@ def main():
                 deadlines.append(wake_at)
             sleep_for = max(0.05, min(deadlines) - now)
             if event_stream.wait(sleep_for):
-                agent_cache.invalidate()
+                changed_at = time.time()
     finally:
         event_stream.close()
 

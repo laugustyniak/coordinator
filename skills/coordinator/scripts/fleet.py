@@ -50,6 +50,7 @@ from claude_transcripts import (
 )
 from config import CONFIG, CONFIG_FILE
 from notes_files import NOTES_DIR, DomainFiles, domain_files, domains_in, open_and_later, section_text, why_not_a_domain
+import terminal_snapshot
 from fleet_sessions import ENDED_DIR, ended_record_path, ended_records, session_of, session_of_process
 from terminal_fields import session_in_arguments, status_since
 
@@ -149,8 +150,8 @@ def agent_started_from_its_shell(terminal: dict) -> bool:
 
 def listed_terminals() -> list[dict]:
     listed = json.loads(run(["hc", "ls", "--json"])).get("terminals")
-    if listed is None:
-        raise CheckError("hc ls returned no terminals field")
+    if not isinstance(listed, list):
+        raise CheckError("hc ls returned no terminals list")
     return listed
 
 
@@ -167,20 +168,32 @@ def terminal_or_none(address: str) -> dict | None:
     return json.loads(got.stdout)
 
 
-def load_agents(terminals_file: str | None = None) -> list[dict]:
-    """Every live agent. terminals_file holds a JSON list of saved `hc get` output.
+def read_terminals() -> list[tuple[dict, dict | None]]:
+    """Each live terminal as `hc ls` lists it, with its `hc get` output, or None when it ended between the two.
 
-    A terminal that ends between the listing and its lookup is left out. Any
-    other failed lookup stops the read, so a live agent is never taken for gone.
+    Any other failed lookup stops the read, so a live terminal is never taken for gone.
     """
+    return [(listed, terminal_or_none(listed["address"])) for listed in listed_terminals()]
+
+
+def shared_terminals(fresh_after: float | None = None) -> list[tuple[dict, dict | None]]:
+    """read_terminals, through the snapshot every fleet script shares (terminal_snapshot.py).
+
+    fresh_after defaults to now, so a script sees what changed before it
+    asked. A watcher passes the time of its latest `hc events` line.
+    """
+    fresh_after = time.time() if fresh_after is None else fresh_after
+    return terminal_snapshot.shared_read(terminal_snapshot.snapshot_path(STATE_DIR), read_terminals, fresh_after)
+
+
+def load_agents(terminals_file: str | None = None, fresh_after: float | None = None) -> list[dict]:
+    """Every live agent, from shared_terminals. terminals_file holds a JSON list of saved `hc get` output."""
     if terminals_file:
         return overlay_assignments([as_agent(terminal) for terminal in json.loads(Path(terminals_file).read_text())])
-    agents = []
-    for listed in listed_terminals():
-        terminal = terminal_or_none(listed["address"])
-        if terminal is not None and (runs_an_agent(listed) or agent_started_from_its_shell(terminal)):
-            agents.append(as_agent(terminal))
-    return overlay_assignments(agents)
+    return overlay_assignments([
+        as_agent(terminal) for listed, terminal in shared_terminals(fresh_after)
+        if terminal is not None and (runs_an_agent(listed) or agent_started_from_its_shell(terminal))
+    ])
 
 
 def find_agent(agents: list[dict], target: str) -> dict | None:

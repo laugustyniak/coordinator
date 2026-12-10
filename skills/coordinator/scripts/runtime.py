@@ -9,7 +9,6 @@ Herdr commands everywhere, while Herdr retains full native capabilities
 from __future__ import annotations
 
 from dataclasses import dataclass
-import json
 import os
 import shutil
 import subprocess
@@ -147,33 +146,14 @@ class HerdrRuntime(Runtime):
         if shutil.which("hc") is None:
             return []
         try:
-            listed_proc = subprocess.run(["hc", "ls", "--json"], capture_output=True, text=True)
-        except OSError:
+            terminals = fleet.shared_terminals()
+        except (CheckError, ValueError):
             return None
-        if listed_proc.returncode != 0:
-            return None
-        try:
-            payload = json.loads(listed_proc.stdout)
-        except json.JSONDecodeError:
-            return None
-        if not isinstance(payload, dict) or not isinstance(payload.get("terminals"), list):
-            return None
-        terminals = payload["terminals"]
 
         sessions = []
-        for listed in terminals:
-            try:
-                got = subprocess.run(["hc", "get", listed["address"], "--json"], capture_output=True, text=True)
-            except OSError:
-                return None
-            if got.returncode == fleet.HC_NOT_FOUND:
+        for listed, terminal in terminals:
+            if terminal is None:
                 continue
-            if got.returncode != 0:
-                return None
-            try:
-                terminal = json.loads(got.stdout)
-            except json.JSONDecodeError:
-                return None
             argv = (terminal.get("foreground") or {}).get("argv") or []
             started_from_shell = bool(argv) and os.path.basename(argv[0]) in agent_programs
             is_agent = listed.get("agent") == fleet.AGENT_PROGRAM or listed.get("status") is not None or started_from_shell
