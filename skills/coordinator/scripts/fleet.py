@@ -52,7 +52,7 @@ from config import CONFIG, CONFIG_FILE
 from notes_files import NOTES_DIR, DomainFiles, domain_files, domains_in, open_and_later, section_text, why_not_a_domain
 import terminal_snapshot
 from fleet_sessions import ENDED_DIR, ended_record_path, ended_records, session_of, session_of_process
-from terminal_fields import session_in_arguments, status_since
+from terminal_fields import label_count, session_in_arguments, status_since
 
 BACKLOG_DIR = NOTES_DIR
 BRIEFS_DIR = BACKLOG_DIR / "briefs"
@@ -138,12 +138,6 @@ def as_agent(terminal: dict) -> dict:
         inbox_findings=label_count(labels, "inbox.findings"),
         inbox_status=labels.get("inbox.status") or "",
     )
-
-
-def label_count(labels: dict, key: str) -> int:
-    """A count label the inbox mod writes, such as "2". 0 when it is missing or not a whole number."""
-    value = str(labels.get(key) or "").strip()
-    return int(value) if value.isdigit() else 0
 
 
 def runs_an_agent(listed_terminal: dict) -> bool:
