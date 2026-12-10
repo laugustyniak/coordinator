@@ -40,13 +40,13 @@ from concurrent.futures import ThreadPoolExecutor
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.realpath(__file__)), "..", "..", "coordinator", "scripts"))
 import assignments  # noqa: E402
 from config import CONFIG  # noqa: E402
-import runtime  # noqa: E402
 from ended import ended_record_rows, ended_records, prune_ended  # noqa: E402
 from improvements import improvements_line  # noqa: E402
 from diskuse import scratch_rows, simulator_rows, size_mb  # noqa: E402
 from mainsync import fast_forward_row  # noqa: E402
 from parking import park_ignored, split_build_output, unpark  # noqa: E402
 from prs import branch_prs, is_ancestor, merged_heads, pr_summary, pull_requests, run  # noqa: E402
+from live_sessions import live_sessions  # noqa: E402
 from worktree_match import is_deleted_coordinator_worktree  # noqa: E402
 
 APP_WORKTREE_ROOTS = (
@@ -79,38 +79,6 @@ def worktrees(repo):
 
 
 HC_NOT_FOUND = 3
-AGENT_PROGRAMS = ("claude", "codex")
-
-
-def live_sessions():
-    """Live agent sessions across Herdr (when installed) and non-Herdr durable assignments.
-
-    Returns None when herdr-core is installed (`hc` on PATH) and could not be read,
-    so callers fail closed instead of removing an occupied worktree.
-    """
-    herdr_sessions = runtime.HerdrRuntime().occupants(AGENT_PROGRAMS)
-    if herdr_sessions is None:
-        return None
-    sessions = list(herdr_sessions)
-    seen_cwds = {s["cwd"] for s in sessions if s.get("cwd")}
-    try:
-        external_records = assignments.load_assignments(strict=True)
-    except (OSError, ValueError):
-        return None
-    for record in external_records:
-        if record.get("runtime") == "herdr" or not record.get("cwd"):
-            continue
-        real_cwd = os.path.realpath(record["cwd"])
-        if not os.path.isdir(real_cwd) or real_cwd in seen_cwds:
-            continue
-        seen_cwds.add(real_cwd)
-        sessions.append({
-            "name": record["name"],
-            "tab": record.get("tab_label") or record.get("runtime") or "external",
-            "cwd": real_cwd,
-            "inbox": None,
-        })
-    return sessions
 
 
 def processes_by_cwd():

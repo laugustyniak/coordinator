@@ -385,6 +385,37 @@ def end_terminal(address: str) -> None:
     run(["hc", "rm", address])
 
 
+def check_runtime(named: str | None) -> None:
+    """Refuse an assignment record that names a runtime these scripts do not drive: only Herdr is driven."""
+    if named and named not in ("auto", "herdr"):
+        raise CheckError(f"runtime {named!r} is not implemented yet; only 'herdr' and 'auto' are available in this build")
+
+
+def start_delegate(name: str, cwd: str, tab_label: str, labels: dict[str, str], program: list[str],
+                   coordinator: dict) -> tuple[dict, dict]:
+    """Start a delegate in a new tab in its coordinator's space, as the coordinator's child.
+
+    Returns the terminal launch() returns, and the handle its assignment record keeps.
+    """
+    space, parent = coordinator["space"], coordinator["address"]
+    terminal = launch(name, cwd, tab_label, space, labels, program, parent=parent)
+    tab = (terminal.get("labels") or {}).get("herdr.tab")
+    return terminal, {"address": terminal["address"], "space": space, "tab": tab, "parent": parent}
+
+
+def send(address: str, text: str, timeout: int) -> tuple[str, str]:
+    """Type text into a terminal's agent with `hc send`. Returns what hc printed, and why the send failed or ""."""
+    try:
+        sent = subprocess.run(["hc", "send", "--json", "--", address, text], capture_output=True, text=True,
+                              timeout=timeout)
+    except (OSError, subprocess.TimeoutExpired) as error:
+        return "", f"hc send {address}: {error}"
+    printed = (sent.stdout or sent.stderr).strip()
+    if sent.returncode != 0:
+        return printed, f"hc send {address} exited with {sent.returncode}"
+    return printed, ""
+
+
 OPEN_PULL_REQUEST_NUMBERS = """query($q: String!, $cursor: String) {
   search(query: $q, type: ISSUE, first: 100, after: $cursor) {
     pageInfo { hasNextPage endCursor } nodes { ... on PullRequest { number } } } }"""

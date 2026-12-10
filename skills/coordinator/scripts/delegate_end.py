@@ -57,7 +57,6 @@ import config  # noqa: E402
 import fleet  # noqa: E402
 import live_without_status  # noqa: E402
 import inbox_state  # noqa: E402
-import runtime  # noqa: E402
 import watch_agents  # noqa: E402
 import watch_domain  # noqa: E402
 from background_tasks import is_working  # noqa: E402
@@ -180,12 +179,12 @@ def end(herd: fleet.Fleet, domain: str, target: str, now: dt.datetime, relayed: 
     if not relayed:
         refuse_unrelayed(herd, domain, agent, name, inbox_enabled=effective["inbox"] != "off")
 
-    rt = runtime.resolve_runtime(agent.get("runtime") or effective["runtime"])
+    fleet.check_runtime(agent.get("runtime"))
     slug, branch, _, _ = fleet.repo_of(agent["cwd"], herd.checkouts)
     session_id = fleet.session_of(agent)
-    terminal_text = rt.read_output(agent, lines=80, raw=True)
+    terminal_text = fleet.run(["hc", "read", "--lines", "80", agent["address"]])
     existing = (assignments.find_assignment(session=session_id) if session_id else None) or {}
-    terminal_info = (fleet.terminal_or_none(agent["address"]) or {}) if rt.name == "herdr" else {}
+    terminal_info = fleet.terminal_or_none(agent["address"]) or {}
     terminal_labels = terminal_info.get("labels") or {}
     tab_label = agent["tab_label"] or existing.get("tab_label") or f"{domain} [{task}]"
     record = dict(
@@ -203,9 +202,9 @@ def end(herd: fleet.Fleet, domain: str, target: str, now: dt.datetime, relayed: 
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(json.dumps(record, indent=1))
     try:
-        rt.stop(agent)
+        fleet.end_terminal(agent["address"])
     except CheckError as error:
-        if any(fleet.session_of(a) == record["session"] for a in rt.observe()):
+        if any(fleet.session_of(a) == record["session"] for a in fleet.load_agents()):
             path.unlink()
             raise CheckError(f"{name} still runs, so it was not ended: {error}")
         print(f"{name}'s session ended, but its terminal record stayed: {error}")
@@ -231,7 +230,7 @@ def resume(herd: fleet.Fleet, domain: str, name: str) -> int:
         existing = assignments.find_assignment(session=record["session"])
         existing_addr = (existing.get("handle") or {}).get("address") if existing else None
         if existing is None or existing_addr != live["address"]:
-            rt_live = runtime.resolve_runtime(live.get("runtime") or record.get("runtime") or effective["runtime"])
+            fleet.check_runtime(live.get("runtime") or record.get("runtime"))
             coordinator = herd.coordinator_of(domain)
             handle = {
                 "address": live["address"],
@@ -245,7 +244,7 @@ def resume(herd: fleet.Fleet, domain: str, name: str) -> int:
                     "domain": domain,
                     "session": record["session"],
                     "cwd": record["cwd"],
-                    "runtime": rt_live.name,
+                    "runtime": "herdr",
                     "program": record.get("program") or fleet.CLAUDE,
                     "task": record.get("task") or name,
                     "brief": record.get("brief"),
@@ -273,9 +272,8 @@ def resume(herd: fleet.Fleet, domain: str, name: str) -> int:
         print(cap.stdout + cap.stderr, end="")
         raise Refused("the cap check did not allow another working delegate")
 
-    rt = runtime.resolve_runtime(effective["runtime"])
     coordinator = herd.coordinator_of(domain)
-    if rt.name == "herdr" and not coordinator.get("space"):
+    if not coordinator.get("space"):
         raise CheckError(f"terminal {coordinator['address']} has no herdr.space label, so the new tab has no space to open in")
     if fleet.find_agent(herd.agents, name):
         raise Refused(f"another live agent is already named {name}")
@@ -298,40 +296,39 @@ def resume(herd: fleet.Fleet, domain: str, name: str) -> int:
         labels["fleet.effort"] = saved_effort
     if record.get("brief"):
         labels["fleet.brief"] = record["brief"]
-    started = rt.start(
-        name=name, cwd=record["cwd"], tab_label=tab_label,
-        labels=labels,
-        program=config.with_delegate_env(program, env=effective["delegate_env"]),
-        coordinator=coordinator,
+    started, handle = fleet.start_delegate(
+        name, record["cwd"], tab_label, labels,
+        config.with_delegate_env(program, env=effective["delegate_env"]), coordinator,
     )
-    if not (started.running or live_without_status.process_alive(started.address)):
-        raise CheckError(f"no agent showed in terminal {started.address} within {fleet.SECONDS_TO_WAIT_FOR_AGENT} "
-                         f"seconds, so the ended record stays. It shows:\n{rt.read_output({'address': started.address})}\n"
-                         f"Remove a finished terminal with `hc rm {started.address}` before trying again")
+    address = started["address"]
+    if not (started["running"] or live_without_status.process_alive(address)):
+        raise CheckError(f"no agent showed in terminal {address} within {fleet.SECONDS_TO_WAIT_FOR_AGENT} "
+                         f"seconds, so the ended record stays. It shows:\n{fleet.terminal_text(address)}\n"
+                         f"Remove a finished terminal with `hc rm {address}` before trying again")
     try:
         assignments.save_assignment({
             "name": name,
             "domain": domain,
             "session": record["session"],
             "cwd": record["cwd"],
-            "runtime": rt.name,
+            "runtime": "herdr",
             "program": record.get("program") or fleet.CLAUDE,
             "task": task,
             "brief": record.get("brief"),
             "model": saved_model,
             "effort": saved_effort,
             "tab_label": tab_label,
-            "handle": started.handle,
+            "handle": handle,
         })
     except (OSError, ValueError) as error:
         raise CheckError(
-            f"resumed {name} in terminal {started.address} (session {record['session']}), "
+            f"resumed {name} in terminal {address} (session {record['session']}), "
             f"but could not save assignment record: {error}. Ended record stays at {path} so retrying --resume will repair it"
         ) from error
     path.unlink()
-    if not started.running:
-        print(live_without_status.note(started.address))
-    print(f"resumed {name} as terminal {started.address}, tab \"{tab_label}\". Send it the work with:\n"
+    if not started["running"]:
+        print(live_without_status.note(address))
+    print(f"resumed {name} as terminal {address}, tab \"{tab_label}\". Send it the work with:\n"
           f"  {fleet.SCRIPTS}/delegate_cap.py --to {name} --send \"<what arrived>\"")
     return 0
 
