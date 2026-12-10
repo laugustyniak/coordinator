@@ -11,8 +11,9 @@ import { LABEL, palette, indexOf, nextIndex } from "./colors.js";
 import { buildTree, coordinatorAddresses, foldTree, subRowName } from "./grouping.js";
 import { initJumper, jumpRowsFor, jumpTo, renderJumper } from "./jumper.js";
 import { agentsWithWaitingAsIdle, waitingAsIdle } from "./waiting.js";
+import { RETRY_MS, tabRequestRetryDue, tabRequestSteps } from "./tab-requests.js";
 import { v_flex, h_flex, ScrollHandle } from "gpui-base";
-import { agents, terminals, panes, focused, spaces, run, hc, theme, settings, shared, setShared, setAgentOrder, openOverlay, closeOverlay, props, window, layout } from "herdr";
+import { agents, terminals, panes, focused, spaces, machines, run, hc, theme, settings, shared, setShared, setAgentOrder, openOverlay, closeOverlay, props, window, layout } from "herdr";
 
 // What the inbox plugin reports on a session's terminal: why the agent stopped,
 // then the Asks, Finds and PRs counts. The colors are the inbox's own, for dark
@@ -84,6 +85,10 @@ export default class Agents extends View {
     if (isJumper()) return initJumper(this, cx, kidStatus, needsUser);
     // Colors written but not yet echoed back as labels, by terminal address.
     this.pendingColors = new Map();
+    this.sentTabRequestSteps = new Map();
+    cx.timer.every(RETRY_MS / 3, (cx) => {
+      if (tabRequestRetryDue(this.sentTabRequestSteps, Date.now())) cx.notify();
+    });
     this.listScroll = ScrollHandle.new();
     this.folded = new Set([OTHER_TABS_GROUP]);
     try { this.nestedOpen = new Set(JSON.parse(localStorage.getItem(NESTED_OPEN) ?? "[]")); } catch { this.nestedOpen = new Set(); }
@@ -143,6 +148,15 @@ export default class Agents extends View {
     this.pendingPins = pending;
     if (pending.length) localStorage.setItem("pins", JSON.stringify(pending));
     else localStorage.removeItem("pins");
+  }
+
+  // Only this copy, the sidebar list, acts on tab requests: the jumper and the menus are overlays.
+  applyTabRequests(all) {
+    const steps = tabRequestSteps({ terminals: all, panes: panes(), machines: machines(), spaces: spaces(), sent: this.sentTabRequestSteps, now: Date.now() });
+    for (const s of steps) {
+      if (s.step === "rename") run("tab.rename", { id: s.tab, name: s.name });
+      else hc(["label", s.terminal, s.label]);
+    }
   }
 
   since(a) {
@@ -417,6 +431,7 @@ export default class Agents extends View {
     const every = agentsWithWaitingAsIdle(agents(), all);
     this.listed = new Map(every.map((a) => [a.address, a.status]));
     this.migratePins(all);
+    this.applyTabRequests(all);
     this.colorOf = this.ensureColors(every);
     this.labelsOf = new Map(all.map((x) => [x.address, x.labels ?? {}]));
     this.coordinators = coordinatorAddresses(all);
