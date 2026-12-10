@@ -64,6 +64,7 @@ DOMAINS_KEPT_RUNNING = set(CONFIG["keep_running"])
 IDLE_BEFORE_ENDING = dt.timedelta(hours=CONFIG["idle_hours"])
 SHORT_SESSION_ID = 8
 COMMAND_TIMEOUT_SECONDS = 60
+SEND_TIMEOUT_SECONDS = COMMAND_TIMEOUT_SECONDS + 60
 AGENT_PROGRAM = "claude-code"
 CLAUDE = "claude"
 HC_NOT_FOUND = 3
@@ -378,14 +379,18 @@ def agent_showed_in(address: str) -> bool:
     return False
 
 
-def terminal_text(address: str, lines: int = 40) -> str:
-    """What a live or finished terminal shows, for a failure report."""
+def read_screen(address: str, lines: int | None = None) -> str:
+    """What `hc read` prints for a terminal, or "" when it fails or runs past the timeout."""
+    command = ["hc", "read", *(["--lines", str(lines)] if lines else []), address]
     try:
-        read = subprocess.run(["hc", "read", "--lines", str(lines), address], capture_output=True, text=True,
-                              timeout=COMMAND_TIMEOUT_SECONDS)
+        return subprocess.run(command, capture_output=True, text=True, timeout=COMMAND_TIMEOUT_SECONDS).stdout
     except (OSError, subprocess.TimeoutExpired):
         return ""
-    return "\n".join(line for line in read.stdout.splitlines() if line.strip())[-1500:]
+
+
+def terminal_text(address: str, lines: int = 40) -> str:
+    """What a live or finished terminal shows, for a failure report."""
+    return "\n".join(line for line in read_screen(address, lines).splitlines() if line.strip())[-1500:]
 
 
 def name_tab(tab: str, tab_label: str) -> bool:
