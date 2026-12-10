@@ -52,7 +52,6 @@ import assignments  # noqa: E402
 import config  # noqa: E402
 import fleet  # noqa: E402
 import live_without_status  # noqa: E402
-import runtime  # noqa: E402
 import watch_agents  # noqa: E402
 from fleet import CheckError  # noqa: E402
 
@@ -194,8 +193,7 @@ def main() -> int:
         if args.resume and not fleet.transcript_of(args.resume):
             raise CheckError(f"no transcript for session {args.resume}")
         effective = config.effective_config(domain)
-        rt = runtime.resolve_runtime(effective["runtime"])
-        if rt.name == "herdr" and not coordinator.get("space"):
+        if not coordinator.get("space"):
             raise CheckError(f"terminal {coordinator['address']} has no herdr.space label, so the new tab has no space to open in")
 
         cap_flags = ["--resuming", args.name] if args.resume else ["--starting", args.name]
@@ -238,34 +236,33 @@ def main() -> int:
             labels["fleet.model"] = chosen_model
         if chosen_effort:
             labels["fleet.effort"] = chosen_effort
-        started = rt.start(
-            name=args.name, cwd=cwd, tab_label=tab_label,
-            labels=labels,
-            program=config.with_delegate_env(program, env=effective["delegate_env"]),
-            coordinator=coordinator,
+        started, handle = fleet.start_delegate(
+            args.name, cwd, tab_label, labels,
+            config.with_delegate_env(program, env=effective["delegate_env"]), coordinator,
         )
-        if not (started.running or live_without_status.process_alive(started.address)):
-            raise CheckError(f"no agent showed in terminal {started.address} within {fleet.SECONDS_TO_WAIT_FOR_AGENT} "
-                             f"seconds. It shows:\n{rt.read_output({'address': started.address})}\n"
-                             f"Remove a finished terminal with `hc rm {started.address}` before trying again")
+        address = started["address"]
+        if not (started["running"] or live_without_status.process_alive(address)):
+            raise CheckError(f"no agent showed in terminal {address} within {fleet.SECONDS_TO_WAIT_FOR_AGENT} "
+                             f"seconds. It shows:\n{fleet.terminal_text(address)}\n"
+                             f"Remove a finished terminal with `hc rm {address}` before trying again")
         try:
             assignments.save_assignment({
                 "name": args.name,
                 "domain": domain,
                 "session": session,
                 "cwd": cwd,
-                "runtime": rt.name,
+                "runtime": "herdr",
                 "program": fleet.CLAUDE,
                 "task": args.task,
                 "brief": brief_label,
                 "model": chosen_model,
                 "effort": chosen_effort,
                 "tab_label": tab_label,
-                "handle": started.handle,
+                "handle": handle,
             })
         except (OSError, ValueError) as error:
             raise CheckError(
-                f"started {args.name} in terminal {started.address} (session {session}), "
+                f"started {args.name} in terminal {address} (session {session}), "
                 f"but could not save assignment record: {error}"
             ) from error
         if ended_record.exists():
@@ -274,7 +271,6 @@ def main() -> int:
         print(f"delegate_start: could not start: {type(error).__name__}: {error}", file=sys.stderr)
         return 2
 
-    address = started.address
     _, branch, commit, _ = fleet.repo_of(cwd, {})
     started_at = dt.datetime.now(dt.timezone.utc).strftime("%m-%d %H:%MZ")
     model_and_effort = " ".join(filter(None, [chosen_model, chosen_effort]))
@@ -282,14 +278,14 @@ def main() -> int:
     print(f"started {args.name} as terminal {address}, tab \"{tab_label}\". Handle:")
     print(f"  - {args.name} | {address} | \"{tab_label}\" | {cwd} | {branch or commit or 'no repo'} | {session} | "
           + (resume_tail if args.resume else f"{model_and_effort}; started {started_at}; brief {brief}"))
-    if not started.running:
+    if not started["running"]:
         print(live_without_status.note(address))
     if args.resume:
         print(f"Nothing was sent. Send it the work with:\n"
               f"  {fleet.SCRIPTS}/delegate_cap.py --to {args.name} --send \"<what arrived>\"")
-    if not started.tab_named and started.labels.get("herdr.tab"):
+    if not started["tab_named"] and handle["tab"]:
         print(f"The app did not name the tab. Name it with: herdr-app do tab.rename "
-              f"'{json.dumps(dict(id=started.labels['herdr.tab'], name=tab_label))}'")
+              f"'{json.dumps(dict(id=handle['tab'], name=tab_label))}'")
     return 0
 
 

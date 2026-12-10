@@ -53,7 +53,6 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import config  # noqa: E402
 import fleet  # noqa: E402
-import runtime  # noqa: E402
 import slot_queue  # noqa: E402
 from background_tasks import is_working  # noqa: E402
 from fleet import CheckError  # noqa: E402
@@ -68,16 +67,15 @@ def described(member: dict) -> str:
     return f"{agent.get('name') or '(unnamed)'} {agent['address']} [{member['task']}]  ({placed_by})"
 
 
-def sent(to: dict, text: str, entry: dict, rt: runtime.Runtime) -> int:
-    """Send the allowed message through the runtime, print what it printed, and log whether it arrived."""
-    result = rt.follow_up(to, text, timeout=SECONDS_TO_WAIT_FOR_A_SEND)
-    if result.raw:
-        print(result.raw)
-    accepted = result.status == "accepted"
+def sent(to: dict, text: str, entry: dict) -> int:
+    """Send the allowed message, print what hc printed, and log whether it arrived."""
+    printed, failure = fleet.send(to["address"], text, SECONDS_TO_WAIT_FOR_A_SEND)
+    if printed:
+        print(printed)
     record(dict(coordinator=entry["coordinator"], to=entry["to"], delegate=entry.get("delegate"), decision="sent",
-                sent=accepted))
-    if not accepted:
-        print(f"delegate_cap: NOT SENT, {result.detail}", file=sys.stderr)
+                sent=not failure))
+    if failure:
+        print(f"delegate_cap: NOT SENT, {failure}", file=sys.stderr)
         return 2
     return 0
 
@@ -123,7 +121,6 @@ def main() -> int:
         )
         if args.to and target is None:
             raise CheckError(f"no live agent named {args.to} in hc ls")
-        rt = runtime.resolve_runtime((target or {}).get("runtime") or eff["runtime"])
     except (CheckError, OSError, KeyError, json.JSONDecodeError) as error:
         print(f"delegate_cap: {error}", file=sys.stderr)
         return 2
@@ -171,7 +168,7 @@ def main() -> int:
             allowed = True
     if not allowed:
         return 1
-    return sent(target, args.send, entry, rt) if args.send is not None else 0
+    return sent(target, args.send, entry) if args.send is not None else 0
 
 
 if __name__ == "__main__":
