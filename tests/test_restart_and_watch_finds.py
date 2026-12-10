@@ -18,10 +18,10 @@ import watch_prs  # noqa: E402
 FOOTER = """\
 Asks 1                                                           [ Open inbox ] [-]
   new task? /clear to save 164.8k to… · ✔ Update installed · /restart to apply
-───────────────────────────────────────────────────────────────────── Vignette ─
+───────────────────────────────────────────────────────────────────── Demo App ─
 ❯
 ────────────────────────────────────────────────────────────────────────────────
-  ~/Code/vignette main ±7 · 164k/1M · 12/1 7:46pm · cg"""
+  ~/Code/demo-app main ±7 · 164k/1M · 12/1 7:46pm · cg"""
 
 
 class TestRepliedReadyAndPromptBox(unittest.TestCase):
@@ -33,7 +33,7 @@ class TestRepliedReadyAndPromptBox(unittest.TestCase):
         self.assertTrue(self.check_screen(f"❯ ask\n⏺ ready for restart\n{FOOTER}"))
         self.assertTrue(self.check_screen(f"❯ ask\n⏺ ‘ready for restart’\n{FOOTER}"))
         self.assertTrue(self.check_screen(f"❯ ask\n⏺ Notes committed with no open asks, and I'm ready for restart.\n{FOOTER}"))
-        vignette_reply = (
+        demo_app_reply = (
             "❯ <hc from=\"t1\">When that is done, reply with the single line \"ready for restart\".</hc>\n"
             "⏺ Closed the answered inbox item, committed 91ae093, and stopped the watcher.\n\n"
             "  Nothing else is running.\n\n"
@@ -41,7 +41,7 @@ class TestRepliedReadyAndPromptBox(unittest.TestCase):
             "✻ Cooked for 44s · done 9:14 PM\n"
             f"{FOOTER}"
         )
-        self.assertTrue(self.check_screen(vignette_reply))
+        self.assertTrue(self.check_screen(demo_app_reply))
         wrapped_after_markdown_rule = (
             "❯ ask\n"
             "⏺ Notes committed.\n"
@@ -61,7 +61,7 @@ class TestRepliedReadyAndPromptBox(unittest.TestCase):
             "⏺ Ran 1 stop hook\n"
             "⏺ Background agents stopped\n"
             "※ recap: Notes are saved and the coordinator is waiting for restart.\n"
-            "  ⎿  Referenced file ~/.agents/docs/vignette-notes.md\n"
+            "  ⎿  Referenced file ~/notes/demo-app.md\n"
             "⏺ Task \"python3 fleet_watch.py\" still running in background\n"
             "  ⎿  Skills restored (coordinator)\n"
             "⏺ inbox: its classic.SessionStart hook was skipped.\n"
@@ -69,7 +69,7 @@ class TestRepliedReadyAndPromptBox(unittest.TestCase):
             "⏺ Compacted using a summary written while you were away · turn off in settings.json\n"
             "⏺ Remote Control disconnected\n"
             "                                        ✘ Auto-update failed · Run claude doctor\n"
-            "───────────────────────────────────────────────────────────────────── Vignette ─\n"
+            "───────────────────────────────────────────────────────────────────── Demo App ─\n"
             "❯ /clear\n"
             "────────────────────────────────────────────────────────────────────────────────\n"
             "❯ /clear                        Clear conversation history\n"
@@ -264,13 +264,13 @@ class TestForeignPrDroppedFromWatch(unittest.TestCase):
     def test_pr_snapshot_records_own_and_fails_closed_when_viewer_is_null(self):
         response = {
             "data": {
-                "viewer": {"login": "petekp"},
+                "viewer": {"login": "me"},
                 "repository": {
                     "p10": {
                         "state": "OPEN",
                         "reviewDecision": "",
                         "headRefName": "feat-mine",
-                        "author": {"login": "petekp"},
+                        "author": {"login": "me"},
                         "reviews": {"totalCount": 0, "nodes": []},
                         "comments": {"totalCount": 0, "nodes": []},
                         "commits": {"nodes": []},

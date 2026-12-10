@@ -22,7 +22,7 @@ class TestConfigValidationAndPrecedence(unittest.TestCase):
 
     def test_tightened_validation_rejects_bad_elements_flags_enums_ranges_and_profiles(self):
         bad_cases = [
-            {"user_names": ["Pete", 123]},
+            {"user_names": ["Sam", 123]},
             {"delegate_claude_args": ["--autocompact", "300000", "--session-id"]},
             {"delegate_claude_args": ["--resume=abc"]},
             {"delegate_claude_args": ["--bg"]},

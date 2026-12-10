@@ -49,17 +49,17 @@ class TestReplyCheck(ReplyFormatCase):
         self.assertEqual(last.returncode, 0, last.stdout)
 
     def test_a_needs_you_line_for_another_domains_question_is_the_pointer_and_nothing_more(self):
-        lines = "- Local Setup, waiting on you (1): nothing new.\n- Web, idle: nothing new.\n"
-        asked = self.check("reply", lines + "Needs you: Local Setup: merge #42 now, squash or merge commit?\n")
+        lines = "- Mobile, waiting on you (1): nothing new.\n- Web, idle: nothing new.\n"
+        asked = self.check("reply", lines + "Needs you: Mobile: merge #42 now, squash or merge commit?\n")
         self.assertEqual(asked.returncode, 1)
-        self.assertIn('as in "Local Setup: question waits in its tab."', asked.stdout)
-        quoted = self.check("reply", lines + "Needs you: Local Setup: question waits in its tab (merge #42).\n")
+        self.assertIn('as in "Mobile: question waits in its tab."', asked.stdout)
+        quoted = self.check("reply", lines + "Needs you: Mobile: question waits in its tab (merge #42).\n")
         self.assertIn("carries text about another domain's ask", quoted.stdout)
-        paraphrased = self.check("reply", lines + "Needs you: Local Setup: merge question for #42 waits in its tab.\n")
+        paraphrased = self.check("reply", lines + "Needs you: Mobile: merge question for #42 waits in its tab.\n")
         self.assertEqual(paraphrased.returncode, 1)
         for allowed in ("question waits in its tab.", "2 questions wait in its tab.", "blocked, read terminal t5.",
                         "2 coordinators run this domain, t5, t6."):
-            pointer = self.check("reply", lines + f"Needs you: Local Setup: {allowed}\n")
+            pointer = self.check("reply", lines + f"Needs you: Mobile: {allowed}\n")
             self.assertEqual(pointer.returncode, 0, pointer.stdout)
         own = self.check("reply", lines + "Needs you: Which domain goes first?\nNeeds you: Release plan: ship Friday?\n")
         self.assertEqual(own.returncode, 0, own.stdout)
@@ -72,9 +72,9 @@ class TestReplyCheck(ReplyFormatCase):
         self.assertIn("carries text about another domain's ask", named_ios.stdout)
 
     def test_the_example_reply_passes(self):
-        example = ("- Machine Resources, done: the M2 is back. Its battery had run flat, and it now answers on AC power with the lid closed. Idle until 12-13.\n"
-                   "- Herdr Setup, working: merging #51, measuring #50 again, reloading your layout.\n"
-                   "- Agent Setup, done: nothing new.\n")
+        example = ("- Web App, done: the staging server is back. Its disk had filled, and it now clears old builds each night. Idle until 12-13.\n"
+                   "- Mobile, working: merging #51, measuring #50 again, rebuilding the app.\n"
+                   "- Docs, done: nothing new.\n")
         self.assertEqual(self.check("reply", example).returncode, 0)
 
     def test_a_child_report_needs_all_three_lines_and_nothing_else(self):
