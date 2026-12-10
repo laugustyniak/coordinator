@@ -45,7 +45,9 @@ A child's state, first match wins:
 
   blocked            its coordinator or a delegate shows a permission dialog or an error
   waiting on you (n) its coordinator's or delegates' inboxes hold n questions and tasks
-  working            its coordinator or a delegate has the status working
+  working            its coordinator or a delegate has the status working, unless every
+                     task it still runs is labelled fleet.waiting.<task ID>, as the
+                     fleet watcher does, so the session only waits
   done               its coordinator's turn ended and its status is done
   idle               anything else
 
@@ -174,7 +176,7 @@ def state_of(agents: list[dict], ask_count: int, coordinators: list[dict]) -> st
         return "blocked"
     if ask_count:
         return f"waiting on you ({ask_count})"
-    if any(agent["status"] == "working" for agent in agents):
+    if any(agent["status"] == "working" and not agent.get("only_waiting") for agent in agents):
         return "working"
     return "done" if coordinators and coordinators[0]["status"] == "done" else "idle"
 
