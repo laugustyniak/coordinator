@@ -92,6 +92,21 @@ class TestSkeleton(ReplyFormatCase):
         busy["status"]["msg"] = "1 shell still running"
         self.assertEqual(self.roll_call(busy), ["- alpha, working"])
 
+    def test_a_turn_that_ended_with_only_the_watcher_running_reads_idle(self):
+        waiting = coordinator("t1", "alpha", "working", parent="t0")
+        waiting["status"]["msg"] = "1 shell still running"
+        waiting["records"] = {"b1": {"state": "working", "title": "fleet_watch.py alpha"}}
+        waiting["labels"]["fleet.waiting.b1"] = "fleet_watch.py"
+        self.assertEqual(self.roll_call(waiting), ["- alpha, idle"])
+
+    def test_a_watcher_beside_a_dev_server_still_counts_as_working(self):
+        busy = coordinator("t1", "alpha", "working", parent="t0")
+        busy["status"]["msg"] = "2 shells still running"
+        busy["records"] = {"b1": {"state": "working", "title": "fleet_watch.py alpha"},
+                           "b2": {"state": "working", "title": "npm run dev"}}
+        busy["labels"]["fleet.waiting.b1"] = "fleet_watch.py"
+        self.assertEqual(self.roll_call(busy), ["- alpha, working"])
+
     def test_after_a_sent_reply_only_a_changed_domain_gets_a_block(self):
         self.sb.write_notes("portfolio", NOTES.format("portfolio", "- beta first\n- then alpha"))
         self.set_terminals(coordinator("t1", "alpha", "idle", parent="t0"), coordinator("t2", "beta", "idle", parent="t0"))

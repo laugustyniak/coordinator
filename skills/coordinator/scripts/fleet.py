@@ -34,7 +34,7 @@ import time
 import uuid
 from pathlib import Path
 from assignments import overlay_assignments
-from background_tasks import still_running
+from background_tasks import only_waiting, still_running
 from check_error import CheckError
 from claude_transcripts import (
     HOME,
@@ -115,6 +115,7 @@ def as_agent(terminal: dict) -> dict:
         status=status.get("state"),
         status_since=status_since(terminal),
         still_running=still_running(terminal),
+        only_waiting=only_waiting(terminal),
         turn=terminal.get("turn"),
         cwd=foreground.get("cwd") or terminal.get("cwd") or "",
         parent=terminal.get("parent"),
