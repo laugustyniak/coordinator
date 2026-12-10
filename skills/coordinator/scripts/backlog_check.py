@@ -72,25 +72,16 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import backlog  # noqa: E402
 import fleet  # noqa: E402
 import notes_files  # noqa: E402
+from backlog import collapsed, configured_patterns, holds_an_open_ask, sentences  # noqa: E402
 from done_cut import done_cut_to_half  # noqa: E402
-from fleet import CONFIG, CheckError  # noqa: E402
+from fleet import CheckError  # noqa: E402
 
 QUOTED = r"[\"“]([^\"“”]{2,})[\"”]"
 QUOTE_AFTER_A_DATE = re.compile(r"(?<![\d-])(?:\d{4}-)?\d{1,2}-\d{1,2}(?![\d-])[^\"“”\n.]{0,20}?[:,]\s*" + QUOTED)
 ANSWER_AFTER_A_QUESTION = re.compile(r"\?[\"”][:,]\s*" + QUOTED)
 WORDS_BETWEEN_A_NAME_AND_ITS_QUOTE = r"(?:[^\"“”\n.]|(?<=\d)\.(?=\d)){0,40}?[:,]?\s*"
 ANY_QUOTED_TEXT = re.compile(QUOTED)
-STARTS_AN_ASK = re.compile(r"^(?:[-*+]|\d+[.)])?\s*(?:\*\*)?Ask:")
-OPEN_BEFORE_RESTART = re.compile(r"\bopen before restart\b", re.IGNORECASE)
-END_OF_SENTENCE = re.compile(r"(?<=[.?!])[\"”)*]*\s+(?=[-*`(\"“A-Z0-9])")
 TRIMS_DIR = fleet.BACKLOG_DIR / "trims"
-
-
-def configured_patterns(key: str, wrap) -> list[re.Pattern]:
-    try:
-        return [re.compile(wrap(pattern), re.IGNORECASE) for pattern in CONFIG[key]]
-    except (re.error, TypeError) as error:
-        raise CheckError(f"{key} in {fleet.CONFIG_FILE} holds a pattern that is not a regular expression: {error}")
 
 
 def quote_patterns() -> list[re.Pattern]:
@@ -98,28 +89,9 @@ def quote_patterns() -> list[re.Pattern]:
     return [QUOTE_AFTER_A_DATE, ANSWER_AFTER_A_QUESTION, *names]
 
 
-def collapsed(text: str) -> str:
-    return " ".join(text.split())
-
-
 def quotes_of_the_user(text: str, patterns: list[re.Pattern]) -> list[str]:
     found = {(match.start(1), collapsed(match.group(1))) for pattern in patterns for match in pattern.finditer(text)}
     return [quote for _, quote in sorted(found)]
-
-
-def sentences(text: str) -> list[str]:
-    """Each sentence of each list item or paragraph, so that one changed sentence in a long item reads as one loss."""
-    blocks: list[list[str]] = [[]]
-    for line in text.splitlines():
-        if not line.strip() or line.lstrip().startswith(("- ", "* ", "#")):
-            blocks.append([])
-        blocks[-1].append(line)
-    return [s for block in blocks for s in END_OF_SENTENCE.split(collapsed(" ".join(block))) if s]
-
-
-def holds_an_open_ask(sentence: str, extra: list[re.Pattern]) -> bool:
-    return bool(STARTS_AN_ASK.match(sentence) or OPEN_BEFORE_RESTART.search(sentence)
-                or any(pattern.search(sentence) for pattern in extra))
 
 
 def lines_the_last_commit_holds(path: Path) -> set[str] | None:

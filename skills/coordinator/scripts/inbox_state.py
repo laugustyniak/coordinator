@@ -27,6 +27,18 @@ def inbox_store() -> Path | None:
     return found[0] if found else None
 
 
+def store_to_read(named: str | None, enabled: bool) -> Path | None:
+    """The store the command's --inbox-store names, else the inbox mod's own when the config leaves the inbox on."""
+    if named:
+        return Path(named)
+    return inbox_store() if enabled else None
+
+
+def is_installed(store: Path | None) -> bool:
+    """The inbox mod's saved state exists, so the inbox holds the asks."""
+    return store is not None and store.is_file()
+
+
 def saved_inbox(store: Path | None) -> dict:
     """Each session's saved inbox, by session id."""
     if store is None or not store.is_file():

@@ -31,7 +31,7 @@ from typing import NamedTuple
 
 import fleet
 import notes_files
-from fleet import CONFIG
+from fleet import CONFIG, CheckError
 
 BYTES_PER_KB = 1000
 ONE_PIECE_LIMITS_KB = (40, 20)
@@ -46,6 +46,9 @@ LIST_ITEM = re.compile(r"^(?:[-*+]|\d+[.)])\s")
 BLOCK_HEADING = re.compile(r"^### ")
 FENCE = re.compile(r"^\s*(?:```|~~~)")
 HOLDS_AN_ASK = re.compile(r"(?<!\w)Ask:")
+STARTS_AN_ASK = re.compile(r"^(?:[-*+]|\d+[.)])?\s*(?:\*\*)?Ask:")
+OPEN_BEFORE_RESTART = re.compile(r"\bopen before restart\b", re.IGNORECASE)
+END_OF_SENTENCE = re.compile(r"(?<!\be\.g\.)(?<!\bi\.e\.)(?<!\bvs\.)(?<=[.?!])[\"”)*]*\s+(?=[-*`(\"“A-Z0-9])")
 HOME_PATH = re.compile(r"(?<![\w.:/~@%+<>}-])~/[\w.@%+-]+(?:/[\w.@%+-]*)*")
 ABSOLUTE_PATH = re.compile(r"(?<![\w.:/~@%+<>}-])/[\w.@%+-]+(?:/[\w.@%+-]+)+/?")
 WORDS_TRIED_AFTER_A_PATH = 8
@@ -53,6 +56,38 @@ CHARACTERS_TRIED_AFTER_A_PATH = 200
 ROOTS_THAT_HOLD_NO_NOTES = ("/dev/",)
 CODE_SPAN = re.compile(r"`([^`\n]+)`")
 PLACEHOLDER_MARKS = tuple("<{*$[…")
+
+
+def configured_patterns(key: str, wrap) -> list[re.Pattern]:
+    try:
+        return [re.compile(wrap(pattern), re.IGNORECASE) for pattern in CONFIG[key]]
+    except (re.error, TypeError) as error:
+        raise CheckError(f"{key} in {fleet.CONFIG_FILE} holds a pattern that is not a regular expression: {error}")
+
+
+def collapsed(text: str) -> str:
+    return " ".join(text.split())
+
+
+def sentences(text: str) -> list[str]:
+    """Each sentence of each list item or paragraph, so that one changed sentence in a long item reads as one loss."""
+    blocks: list[list[str]] = [[]]
+    for line in text.splitlines():
+        if not line.strip() or LIST_ITEM.match(line.lstrip()) or line.lstrip().startswith("#") or STARTS_AN_ASK.match(line):
+            blocks.append([])
+        blocks[-1].append(line)
+    return [s for block in blocks for s in END_OF_SENTENCE.split(collapsed(" ".join(block))) if s]
+
+
+def holds_an_open_ask(sentence: str, extra: list[re.Pattern]) -> bool:
+    return bool(STARTS_AN_ASK.match(sentence) or OPEN_BEFORE_RESTART.search(sentence)
+                or any(pattern.search(sentence) for pattern in extra))
+
+
+def open_asks(open_section: str) -> list[str]:
+    """The sentences of the Open section that hold an ask, such as one that starts "Ask:", without a list marker or bold marks."""
+    extra = configured_patterns("open_ask_patterns", lambda pattern: pattern)
+    return [LIST_ITEM.sub("", sentence, count=1).replace("**", "") for sentence in sentences(open_section) if holds_an_open_ask(sentence, extra)]
 
 
 def sections(text: str) -> dict[str, str]:
