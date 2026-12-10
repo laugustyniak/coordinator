@@ -210,7 +210,7 @@ def named(address: str, name: str, domain: str, status: str, settled_ago: float 
 def without_domain(address: str, name: str, session: str) -> dict:
     terminal = make_terminal(address, name, "unused", "working")
     del terminal["labels"]["fleet.domain"]
-    terminal["labels"]["fleet.session"] = session
+    terminal["labels"]["inbox.session"] = session
     return terminal
 
 

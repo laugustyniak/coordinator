@@ -157,11 +157,6 @@ def send_bare_text(address: str, text: str) -> None:
         raise CheckError(f"hc send {address}: {(sent.stderr or sent.stdout).strip()[:300]}")
 
 
-
-# Coordinators are pinned to the top of the Herdr app's Agents list.
-PINNED = {"herdr.pinned": "1"}
-
-
 def valid_parent(raw: str | None) -> str | None:
     if raw is None:
         return None

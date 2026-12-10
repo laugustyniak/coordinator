@@ -118,8 +118,8 @@ def as_agent(terminal: dict) -> dict:
         turn=terminal.get("turn"),
         cwd=foreground.get("cwd") or terminal.get("cwd") or "",
         parent=terminal.get("parent"),
-        session=(session_of_process(foreground.get("pid")) or labels.get("fleet.session")
-                 or labels.get("inbox.session") or session_in_arguments(foreground.get("argv") or [])),
+        session=(session_of_process(foreground.get("pid")) or labels.get("inbox.session")
+                 or session_in_arguments(foreground.get("argv") or [])),
         program=CLAUDE,
         role=labels.get("fleet.role"),
         domain=labels.get("fleet.domain"),

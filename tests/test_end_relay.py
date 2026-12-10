@@ -23,7 +23,7 @@ class TestDelegateEndRelay(unittest.TestCase):
                                                    "inbox_store": str(store)}))
         coord = make_terminal("t1", None, "demo", "done", role="coordinator")
         delegate = make_terminal("t2", "d1", "demo", "done")
-        delegate["labels"]["fleet.session"] = "sess-d1"
+        delegate["labels"]["inbox.session"] = "sess-d1"
         hc_script = f"""
 case "$1 $2" in
   "ls "*) echo '{{"terminals":[{{"address":"t1","agent":"claude-code","status":{{"state":"done"}}}},{{"address":"t2","agent":"claude-code","status":{{"state":"done"}}}}]}}' ;;
@@ -46,7 +46,7 @@ esac
         coord = make_terminal("t1", None, "demo", "done", role="coordinator")
         delegate = make_terminal("t2", "d1", "demo", "done")
         delegate["cwd"] = str(work)
-        delegate["labels"]["fleet.session"] = "sess-d1"
+        delegate["labels"]["inbox.session"] = "sess-d1"
         self.sb.write_stub("hc", f"""
 case "$1 $2" in
   "ls "*) echo '{{"terminals":[{{"address":"t1","agent":"claude-code","status":{{"state":"done"}}}},{{"address":"t2","agent":"claude-code","status":{{"state":"done"}}}}]}}' ;;
@@ -87,7 +87,7 @@ esac
         delegate = make_terminal("t2", "d1", "demo", "done")
         other = make_terminal("t3", "d2", "demo", "done")
         delegate["cwd"] = other["cwd"] = str(work)
-        delegate["labels"]["fleet.session"] = "sess-d1"
+        delegate["labels"]["inbox.session"] = "sess-d1"
 
         def run_end(*flags: str):
             self.sb.write_stub("hc", f"""
