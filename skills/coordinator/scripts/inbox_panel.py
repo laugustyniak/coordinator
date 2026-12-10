@@ -51,16 +51,16 @@ def open_inbox_panel(address: str, *, split_inbox: bool | None = None, inbox_mod
         if inbox_state.inbox_store() is None:
             return
         terminal = fleet.terminal_or_none(address) or {}
-        labelled = (terminal.get("labels") or {}).get(PANEL_LABEL)
-        if labelled:
-            if not panel_is_gone(labelled):
-                return
-            run(["hc", "label", address, f"{PANEL_LABEL}="])
         shown = json.loads(run(["herdr-app", "ls"]))
         pane = next((shown_terminal["pane"] for space in shown["spaces"] for tab in space["tabs"]
                      for shown_terminal in tab["terminals"] if shown_terminal["terminal"] == address), None)
         if pane is None:
             raise CheckError(f"the app shows no pane for terminal {address}")
+        labelled = (terminal.get("labels") or {}).get(PANEL_LABEL)
+        if labelled:
+            if not panel_is_gone(labelled):
+                return
+            run(["hc", "label", address, f"{PANEL_LABEL}="])
         panel = json.loads(run(["herdr-app", "do", "pane.split", json.dumps(dict(direction="right", pane=pane, mod="inbox"))]))
         run(["hc", "label", address, f"{PANEL_LABEL}={panel['pane']}"])
     except (CheckError, KeyError, ValueError) as error:

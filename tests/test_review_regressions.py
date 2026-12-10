@@ -301,8 +301,8 @@ class TestConfigAndIntegrationsRegressions(unittest.TestCase):
             f'echo "hc $cmd $*" >> "{run_log}"\n'
         ))
         self.sb.write_stub("herdr-app", (
-            'cmd="$1"; shift; sub="$1"; shift\n'
-            f'echo "herdr-app $cmd $sub $*" >> "{run_log}"\n'
+            'cmd="$1"; sub="$2"\n'
+            f'echo "herdr-app $*" >> "{run_log}"\n'
             'if [ "$cmd" = "ls" ]; then printf \'{"spaces":[{"tabs":[{"terminals":[{"terminal":"t1","pane":"p1"}]}]}]}\'; exit 0; fi\n'
             'if [ "$sub" = "pane.focus" ]; then\n'
             '  case "$*" in *pclosed*) printf \'{"error":"no such pane"}\'; exit 1;; esac\n'
