@@ -296,7 +296,7 @@ def main() -> int:
     claim = commands.add_parser("claim")
     claim.add_argument("domain")
     claim.add_argument("--name", help="explicit tab and Inbox title; preserves an already-named tab when omitted")
-    claim.add_argument("--pin", action="store_true", help="pin the terminal in Herdr unless nested under fleet.parent")
+    claim.add_argument("--pin", action=argparse.BooleanOptionalAction, help="pin the terminal; default: herdr.pin_coordinator")
     args = parser.parse_args()
 
     try:
@@ -306,7 +306,7 @@ def main() -> int:
         if args.command == "claim":
             label = getattr(args, "name", None) or coordinator_name(domain)
             return claim_terminal(
-                domain, own_address, label=label, explicit_name=bool(args.name), pin=bool(args.pin),
+                domain, own_address, label=label, explicit_name=bool(args.name), pin=args.pin,
             )
         herd = fleet.Fleet()
         if args.command == "ask":

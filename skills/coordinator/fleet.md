@@ -8,7 +8,8 @@ terminal's name. A delegate is **settled** when `hc ls` shows its status as
 `idle`, `done`, `blocked` or `error`.
 
 The scripts find a coordinator by two labels on its terminal, set once at
-Start: `hc label "$HC_TERMINAL_ID" fleet.role=coordinator fleet.domain=<domain>`.
+Start by `<scripts>/coordinator_restart.py claim <domain>`: `fleet.role=coordinator`
+and `fleet.domain=<domain>`.
 They find its delegates by the `fleet.domain` label that `delegate_start.py`
 sets, or by a session id in the notes' Open or Later section.
 `delegate_start.py` also sets `fleet.task`, `fleet.model` and

@@ -274,7 +274,7 @@ class Fleet:
         if not domain:
             raise CheckError(
                 f"terminal {address or '(HC_TERMINAL_ID unset)'} is not labelled as a coordinator. A coordinator "
-                'labels its own terminal once: hc label "$HC_TERMINAL_ID" fleet.role=coordinator fleet.domain=<domain>'
+                f'claims its own terminal once: {SCRIPTS}/coordinator_restart.py claim <domain>'
             )
         return domain
 
