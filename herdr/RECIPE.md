@@ -167,6 +167,7 @@ The 42px tab bar is hidden while the shown tab holds a pinned agent. It shows on
 - The tab bar hides or shows as soon as the shown tab changes.
 - Pinning or unpinning the agent on screen hides or shows it at once.
 
+
 ### Spaces
 
 - Clicking a space shows it. Dragging a space onto another on the same machine moves it there, with a 2px `accent` line marking the spot.
@@ -248,15 +249,16 @@ This layout adds the rest.
 
 ### Herdr functions and commands
 
-- The agents mod calls `agents`, `terminals`, `panes`, `focused`, `spaces`, `run`, `hc`, `theme`, `settings`, `shared`, `setShared`, `setAgentOrder`, `openOverlay`, `closeOverlay`, `props`, `window` and `layout`.
-- The agents mod runs the commands `pane.focus`, `terminal.peek`, `terminal.pin`, `layout.hide`, `layout.show` and `layout.resize`.
+- The agents mod calls `agents`, `terminals`, `panes`, `focused`, `spaces`, `machines`, `run`, `hc`, `theme`, `settings`, `shared`, `setShared`, `setAgentOrder`, `openOverlay`, `closeOverlay`, `props`, `window` and `layout`.
+- The agents mod runs the commands `pane.focus`, `terminal.peek`, `terminal.pin`, `tab.rename`, `layout.hide`, `layout.show` and `layout.resize`.
 - The spaces mod calls `spaces`, `machines`, `panes`, `run`, `openOverlay`, `exec`, `hc`, `theme`, `shared`, `setShared`, `watchFolder`, `window` and `layout`.
 - The spaces mod runs `space.select`, `space.move`, `space.new`, `layout.resize` and `app.settings`. It opens the shipped `menu` mod for a space.
 - The top row calls `theme`, `run`, `window`, `shared`, `setShared`, `layout`, `checking`, `props`, `openOverlay` and `closeOverlay`. It runs `mod.open {name: "picker"}` and `layout.resize`. It opens its own popup with `openOverlay({ mod: "coordinator-topbar", ... })`.
 
 ### Programs and files
 
-- The agents mod runs `hc label <terminal> herdr.color=<slot>`. It runs it automatically for each agent without a valid slot, and again when the person picks a color.
+- The agents mod runs `hc label <terminal> herdr.color=<slot>` for each agent without a valid slot, and when a color is picked.
+- After a `coordinator.tab-request` rename, it runs `hc label <terminal> coordinator.tab-named=<id>`.
 - The spaces mod runs `git rev-parse --path-format=absolute --show-toplevel` and `git rev-parse --path-format=absolute --git-common-dir` through `exec`.
 - For a folder in a repo, it then runs `git symbolic-ref -q HEAD` and `git rev-list --left-right --count HEAD...@{upstream}`.
 - Each `git` runs on the machine the space lives on, in the space's folder.
@@ -320,7 +322,7 @@ This layout adds the rest.
 ## Done when
 
 - `herdr-app check` passes on each of `mods/coordinator-agents`, `mods/coordinator-spaces` and `mods/coordinator-topbar`.
-- With `LATEST_URL` serving a file holding `const LAYOUT_VERSION = 4;`, and `LATEST_KEY` set to an unused key like `coordinator.latest.test`, that key gets version 4, the dot shows, and Copy puts the update line on the clipboard. Serve with `python3 -m http.server`, and restore both constants afterward.
+- With `LATEST_URL` serving a file holding `const LAYOUT_VERSION = 5;`, and `LATEST_KEY` set to an unused key like `coordinator.latest.test`, that key gets version 5, the dot shows, and Copy puts the update line on the clipboard. Serve with `python3 -m http.server`, and restore both constants afterward.
 - `layout.switch {name: "coordinator"}` shows the layout, and `herdr-app status` lists no errors.
 - While the installed copy is current, the top row shows only the search and sidebar toggle buttons.
 - Right-clicking an agent and choosing Pin to the top moves it under Pinned. `hc get <terminal>` shows `herdr.pinned` in its labels.
