@@ -23,7 +23,7 @@ document the notes link can live wherever the project keeps documents.
 | Where the domain's longer documents are, including the second file | Notes file, `## References` | Every start |
 | A decision of the user's for every later case: an approval, a limit or a refusal, in their words with its date | Notes file, `## Standing yes` | Every start |
 | An item in flight | Notes file, `## Open` | Every start |
-| A question for the user | The inbox item, and an `Ask:` sentence in the item in Open | The `Ask:` at every start |
+| A question for the user | The inbox item when there is one, and an `Ask:` sentence in the item in Open | The `Ask:` at every start |
 | An idea not started, a problem seen once, work set aside until a date or an event | Second file, `## Later` | Its first line at every start, the rest when you search |
 | What finished | Second file, `## Done`, for recent work. Git history for the rest | When you search |
 | A product, design or architecture decision | The project's own record, such as an ADR folder, a spec or a docs page. A domain with none keeps one decisions file with its documents, linked from References | When an item or a brief links it |
@@ -175,7 +175,7 @@ How we will know: no `settled … idle` line within a minute of a start, in two 
   first sighting, so the finding is ready at the second.
 - `State:` starts with one of these words. The sweep reads them.
   - `open`: collecting evidence.
-  - `finding recorded <date>`: the user has it in the inbox.
+  - `finding recorded <date>`: the user has it, in the inbox or in your reply.
   - `approved <date>` with the user's words: building. The item names
     the PR or handle.
   - `declined <date>` with the user's words. The item stays in Open, so
@@ -191,8 +191,7 @@ The loop:
    item to Open with `State: open`.
 2. An item in Open at two or more sightings with `State: open` or
    `reopened` waits for a finding. The coordinator of the
-   `improvements_owner` domain records it in its inbox as a finding, or without the inbox in its reply and
-   in Later:
+   `improvements_owner` domain records it in its inbox as a finding, or, without the inbox or its tools, in its reply and in Later:
    the problem, the evidence, the change and how we will know. With no
    owner set, the session that adds the second sighting records it, and
    a coordinator whose sweep prints the count records the items still

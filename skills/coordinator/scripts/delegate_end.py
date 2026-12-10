@@ -149,7 +149,7 @@ def refuse_unrelayed(herd: fleet.Fleet, domain: str, agent: dict, name: str, *, 
     held += report_holds(herd, domain, agent, name)[1]
     if held:
         listed = "\n".join(held)
-        where = "in your own inbox" if inbox_enabled else "in your reply"
+        where = "in your own inbox" if inbox_enabled else "in your reply and your notes"
         raise Refused(f"{listed}\nRelay each question, task and finding to the user {where}, leave a note "
                       "for the owner of a finding outside your domain, or close the ones already settled, then "
                       "pass --relayed")

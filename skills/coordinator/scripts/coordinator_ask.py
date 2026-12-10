@@ -14,7 +14,7 @@ from restart_screen import READY  # noqa: E402
 
 def ask_text(reason: str, inbox_enabled: bool = True) -> str:
     stamp = dt.datetime.now().astimezone().strftime("%m-%d %H:%M %Z")
-    close_inbox = "close each inbox question the notes already answer, " if inbox_enabled else ""
+    close_inbox = "close each inbox question the notes already answer when you have the inbox tools, " if inbox_enabled else ""
     return (
         f"From coordinator_restart.py, {stamp}: the user asked for this coordinator to restart. {reason} "
         "This session will exit and a new one will start in this terminal. Take the restart steps in your coordinator "
