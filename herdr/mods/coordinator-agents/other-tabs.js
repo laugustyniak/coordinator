@@ -34,10 +34,34 @@ export function splitTabs(tabs, pinned) {
   return { ownedBy, rest: tabs.filter((o) => !owner.has(o.space.id)) };
 }
 
-// The tree lines in front of a nested row.
-export const treeLines = (t, lines) => lines.map((l) => div().self_start().mt(-4).w(9).h(17).mr(4).flex_none()
-  .when(Boolean(l), (el) => el.border_l(1.5).border_color(t.input))
-  .when(l === "└" || l === "├", (el) => el.border_b(1.5).rounded_bl(6)));
+// Tree geometry: one column per depth. A column's guide runs under the center of the
+// parent's icon, and a row's 14px icon starts where its next column would.
+export const TREE_INDENT = 10;
+const TREE_STEP = 20;
+const STROKE = 1.5;
+const GUIDE = 7 - STROKE / 2;
+const ROW_MIDDLE = 13 + STROKE / 2;
+const ARM_END = 17;
+const FOLD_CHEVRON = 10;
+
+// The tree lines in front of a nested row, each column the row's full height so guides join
+// across rows. With `fold`, the last column's arm is a chevron that folds the row's sub-agents.
+export const treeLines = (t, lines, fold = null) => lines.map((l, i) => {
+  const stroke = () => div().absolute().left(GUIDE).top(0).border_color(t.input);
+  const chevron = fold && i === lines.length - 1;
+  const column = div().relative().w(TREE_STEP).h_full().flex_none()
+    .when(l === "│" || l === "├", (el) => el.child(stroke().bottom(0).border_l(STROKE)))
+    .when(l === "├" && !chevron, (el) => el.child(stroke().h(ROW_MIDDLE).w(ARM_END - GUIDE).border_b(STROKE)))
+    .when(l === "└" && !chevron, (el) => el.child(stroke().h(ROW_MIDDLE).w(ARM_END - GUIDE).border_l(STROKE).border_b(STROKE).rounded_bl(6)))
+    .when(l === "└" && chevron, (el) => el.child(stroke().h(ROW_MIDDLE).border_l(STROKE)));
+  if (!chevron) return column;
+  return column
+    .id(fold.id)
+    .cursor_pointer()
+    .on_click(fold.toggle)
+    .child(h_flex().absolute().left(GUIDE + STROKE).top(0).h_full().w(ARM_END + 1 - GUIDE - STROKE).items_center().justify_center()
+      .child(svg(`mods/workspace-chrome/chevron-${fold.open ? "down" : "right"}.svg`).size(FOLD_CHEVRON).flex_none().text_color(t.dim)));
+});
 
 // Sub-agent lines for a tree that goes on with a sibling after its last sub-agent.
 export function continued(subs) {
@@ -46,7 +70,7 @@ export function continued(subs) {
   return subs.map((s, i) => (i < last ? s : { ...s, lines: [open(s.lines[0]), ...s.lines.slice(1)] }));
 }
 
-const nestedRow = (id, lines) => h_flex().id(id).pl(39).pr(8).h(26).flex_none().rounded(8).items_center().text_size(13.5)
+const nestedRow = (id, lines) => h_flex().id(id).pl(TREE_INDENT).pr(8).h(26).flex_none().rounded(8).items_center().text_size(13.5)
   .cursor_pointer().children(lines);
 
 // A tab with no agent: its program's icon (a terminal for a shell) and its name, dimmer than an agent.

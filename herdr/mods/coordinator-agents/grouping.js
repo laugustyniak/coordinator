@@ -89,6 +89,25 @@ export function buildTree(all, rootAddr, lead = [], context = null) {
   });
 }
 
+// The entries of a buildTree list that show when each sub-agent with sub-agents of its own is
+// folded unless open(address). Each entry gains `kids` (its direct sub-agents), `open`, and
+// `hidden` (the terminals its fold hides).
+export function foldTree(subs, open) {
+  const shown = [];
+  for (let i = 0; i < subs.length; i++) {
+    const s = subs[i];
+    const depth = s.lines.length;
+    let end = i + 1;
+    while (end < subs.length && subs[end].lines.length > depth) end++;
+    const below = subs.slice(i + 1, end);
+    const kids = below.filter((k) => k.lines.length === depth + 1).length;
+    const isOpen = kids === 0 || open(s.t.address);
+    shown.push({ ...s, kids, open: isOpen, hidden: isOpen ? [] : below.map((k) => k.t) });
+    if (!isOpen) i = end - 1;
+  }
+  return shown;
+}
+
 const GENERIC_NAMES = new Set(["zsh", "bash", "sh", "fish", "nu", "claude", "claude code", "claude-code", "codex", "omp"]);
 
 function isGenericTitle(raw, terminal) {
