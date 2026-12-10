@@ -90,11 +90,11 @@ class TestHcEventStream(unittest.TestCase):
         stream = watch_events.HcEventStream(domain="demo", backoff_base=0.05)
         try:
             with mock.patch.dict(os.environ, self.sb.env()):
-                self.assertTrue(stream.wait(5.0))  # snapshot
-                self.assertFalse(stream.wait(0.5))  # heartbeats only
+                self.assertTrue(stream.wait(5.0))
+                self.assertFalse(stream.wait(0.5))
                 self.assertTrue(stream.connected)
                 trigger.write_text("go")
-                self.assertTrue(stream.wait(5.0))  # real event
+                self.assertTrue(stream.wait(5.0))
         finally:
             stream.close()
 
