@@ -42,6 +42,28 @@ class TestIdleBeforeFirstWork(unittest.TestCase):
                 seen = {**seen, **snap}
         self.assertEqual(worked, [False, False, True, True])
 
+    def test_idle_without_work_prints_once_after_two_awake_minutes(self):
+        def agent(status, turn):
+            return {"name": "d1", "address": "t1", "status": status, "turn": turn, "cwd": "/nowhere",
+                    "inbox_asks": 0, "inbox_status": "", "session": "s1", "brief": None}
+
+        clock = mock.Mock()
+        clock.read.return_value = 1000.0
+        clock.awake_seconds_since.side_effect = lambda since: clock.now - since
+        steps = [(1000.0, "idle"), (1001.0, "idle"), (1060.0, "idle"), (1121.0, "idle"), (1200.0, "idle")]
+        seen, lines = {}, []
+        with mock.patch.object(watch_agents, "transcript_marks", return_value=(None, None)):
+            for now, status in steps:
+                clock.now = now
+                clock.read.return_value = now
+                snap = watch_agents.agent_snapshot(["d1"], [agent(status, 0)], seen, clock,
+                                                   saved_inbox=lambda: {}, inbox_enabled=False)
+                lines.append(list(watch_agents.agent_events(seen, snap)))
+                seen = {**seen, **snap}
+        self.assertEqual(lines[:3], [[], [], []])
+        self.assertEqual(lines[3], ["settled d1 idle"])
+        self.assertEqual(lines[4], [])
+
 
 if __name__ == "__main__":
     unittest.main()

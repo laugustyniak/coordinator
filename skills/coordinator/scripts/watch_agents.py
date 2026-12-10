@@ -11,6 +11,7 @@ import inbox_state
 from watch_domain import named
 
 UNKNOWN_SECONDS = 300
+IDLE_BEFORE_WORK_SECONDS = 120
 SETTLED = {"idle", "done", "blocked", "error"}
 REPORT_HEADINGS = (("questions for the user", "question", "questions"), ("issues filed", "issue", "issues"),
                    ("findings", "finding", "findings"))
@@ -238,11 +239,17 @@ def agent_snapshot(names, agents, seen, clock, ended=(), saved_inbox=None, inbox
         unknown_since = (was.get("unknown_since") or clock.read()) if status is None else None
         without_status_too_long = unknown_since is not None and (
             bool(was.get("stuck")) or clock.awake_seconds_since(unknown_since) >= UNKNOWN_SECONDS)
+        waiting_to_start = status == "idle" and not has_worked
+        idle_unworked_since = (was.get("idle_unworked_since") or clock.read()) if waiting_to_start else None
+        idle_unworked_too_long = idle_unworked_since is not None and (
+            bool(was.get("idle_unworked_stuck")) or clock.awake_seconds_since(idle_unworked_since) >= IDLE_BEFORE_WORK_SECONDS)
         snap[name] = {
             "present": True,
             "status": status,
             "turns": a["turn"],
             "worked": has_worked,
+            "idle_unworked_since": idle_unworked_since,
+            "idle_unworked_stuck": idle_unworked_too_long,
             "asks": a["inbox_asks"] if inbox_enabled else 0,
             "inbox": f"{a['inbox_asks']} · {a['inbox_status']}" if inbox_enabled else "",
             "report": path,
@@ -282,7 +289,11 @@ def agent_events(old, new):
         became_settled = now["status"] in SETTLED and was.get("status") not in SETTLED
         turn_ended = now["status"] in SETTLED and (now["turns"] != was.get("turns") or became_settled)
         idle_before_first_work = now["status"] == "idle" and not now.get("worked", True)
-        if turn_ended and not idle_before_first_work and (
+        idle_before_first_work_too_long = idle_before_first_work and bool(now.get("idle_unworked_stuck"))
+        if idle_before_first_work_too_long:
+            if not was.get("idle_unworked_stuck"):
+                yield f"settled {name} idle{findings_note(now.get('findings'))}"
+        elif turn_ended and not idle_before_first_work and (
                 now["status"] in ("blocked", "error") or not only_compacted(was, now)):
             yield f"settled {name} {now['status']}{findings_note(now.get('findings'))}"
         if now["stuck"] and not was.get("stuck"):
