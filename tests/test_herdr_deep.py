@@ -129,7 +129,7 @@ class TestHcEventStream(unittest.TestCase):
         )
         self.assertEqual(sub.returncode, 0, sub.stdout + sub.stderr)
 
-    def test_stream_reconnects_after_eof_and_invalidates_cache(self):
+    def test_stream_reconnects_after_eof(self):
         mode_file = self.sb.root / "mode"
         mode_file.write_text("eof_after_snapshot")
         self._write_py_hc(
@@ -158,25 +158,6 @@ class TestHcEventStream(unittest.TestCase):
         finally:
             stream.close()
 
-        # Verify AgentCache.invalidate() forces a fresh hc get read
-        term = make_terminal("t2", "d1", "demo", "idle")
-        calls = self.sb.root / "get_calls"
-        self.sb.write_stub("hc", f"""
-case "$1" in
-  ls) echo '{{"terminals":[{{"address":"t2","agent":"claude-code","status":{{"state":"idle"}}}}]}}' ;;
-  get) echo call >> "{calls}"; echo '{json.dumps(term)}' ;;
-esac
-""")
-        res = self.sb.run_python(
-            "import watch_cache\n"
-            "c = watch_cache.AgentCache(ttl=300)\n"
-            "c.load(now=100.0)\n"
-            "c.load(now=101.0)\n"
-            "c.invalidate()\n"
-            "c.load(now=102.0)\n"
-        )
-        self.assertEqual(res.returncode, 0, res.stderr)
-        self.assertEqual(len(calls.read_text().splitlines()), 2)
 
     def test_stream_degrades_cleanly_when_events_unsupported(self):
         self.sb.write_stub("hc", "exit 2\n")

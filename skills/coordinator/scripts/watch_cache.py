@@ -1,4 +1,4 @@
-"""Caching, dirty-only state persistence, state pruning, and network backoff for fleet_watch.py."""
+"""Shared open pull request cache, dirty-only state saving, state pruning and network backoff for fleet_watch.py."""
 from __future__ import annotations
 
 import json
@@ -9,7 +9,6 @@ from pathlib import Path
 
 import fleet
 
-AGENT_CACHE_TTL_SECONDS = 30.0
 PR_CACHE_TTL_SECONDS = 60.0
 STATE_HEARTBEAT_SECONDS = 60.0
 BLIND_NET_SECONDS = 3600
@@ -39,59 +38,6 @@ def save_json_atomic(path: str | Path, data) -> None:
     with open(tmp, "w") as f:
         json.dump(data, f)
     os.replace(tmp, target)
-
-
-class AgentCache:
-    """Avoids N+1 `hc get` calls for unchanged idle terminals and plain shells."""
-
-    def __init__(self, ttl: float = AGENT_CACHE_TTL_SECONDS):
-        self.ttl = ttl
-        self._entries: dict[str, tuple[tuple, float, dict | None]] = {}
-
-    @staticmethod
-    def _fingerprint(listed: dict) -> tuple:
-        return (
-            listed.get("agent"),
-            listed.get("status"),
-            listed.get("turn"),
-            listed.get("state"),
-            listed.get("cwd"),
-            listed.get("where"),
-            listed.get("name"),
-        )
-
-    def invalidate(self) -> None:
-        self._entries.clear()
-
-    def load(self, now: float | None = None) -> list[dict]:
-        now = time.time() if now is None else now
-        listed = fleet.listed_terminals()
-        seen_addresses: set[str] = set()
-        agents: list[dict] = []
-        for item in listed:
-            address = item["address"]
-            seen_addresses.add(address)
-            key = self._fingerprint(item)
-            cached = self._entries.get(address)
-            is_working = item.get("status") == "working"
-            if cached is not None and not is_working and cached[0] == key and (now - cached[1]) < self.ttl:
-                if cached[2] is not None:
-                    agents.append(cached[2])
-                continue
-            terminal = fleet.terminal_or_none(address)
-            if terminal is None:
-                self._entries.pop(address, None)
-                continue
-            if fleet.runs_an_agent(item) or fleet.agent_started_from_its_shell(terminal):
-                agent = fleet.as_agent(terminal)
-                self._entries[address] = (key, now, agent)
-                agents.append(agent)
-            else:
-                self._entries[address] = (key, now, None)
-        for stale in list(self._entries):
-            if stale not in seen_addresses:
-                del self._entries[stale]
-        return fleet.overlay_assignments(agents)
 
 
 def cached_open_pr_numbers(slug: str, ttl: float = PR_CACHE_TTL_SECONDS, now: float | None = None) -> list[int]:

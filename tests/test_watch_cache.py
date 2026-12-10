@@ -1,7 +1,9 @@
-"""Tests for watch_cache.py (AgentCache, shared PR cache, StateSaver, pruning, backoff)."""
+"""Tests for terminal_snapshot.py and watch_cache.py (shared PR cache, StateSaver, pruning, backoff)."""
 from __future__ import annotations
 
+import fcntl
 import os
+import time
 import unittest
 from unittest import mock
 
@@ -9,6 +11,7 @@ from tests.helpers import Sandbox, add_script_paths
 
 add_script_paths()
 import fleet  # noqa: E402
+import terminal_snapshot  # noqa: E402
 import watch_cache  # noqa: E402
 
 
@@ -19,51 +22,52 @@ class TestWatchCache(unittest.TestCase):
     def tearDown(self):
         self.sb.cleanup()
 
-    def test_agent_cache_skips_unchanged_idle_and_shell_but_refreshes_working_and_changes(self):
+    def test_terminal_snapshot_is_shared_while_fresh_and_read_again_after_a_change_or_a_held_lock(self):
         listed = [
-            {"address": "t1", "agent": "claude-code", "status": "done", "turn": 5, "state": "live", "cwd": "/a", "where": "A"},
-            {"address": "t2", "agent": "claude-code", "status": "working", "turn": 2, "state": "live", "cwd": "/b", "where": "B"},
-            {"address": "t3", "agent": None, "status": None, "turn": 0, "state": "live", "cwd": "/c", "where": "C"},
+            {"address": "t1", "agent": "claude-code", "status": "done", "turn": 5},
+            {"address": "t2", "agent": None, "status": None},
+            {"address": "t3", "agent": "claude-code", "status": "working", "turn": 2},
         ]
         gets: list[str] = []
 
         def fake_get(addr):
             gets.append(addr)
-            if addr == "t3":
-                return {"address": "t3", "cwd": "/c", "labels": {}, "status": None, "foreground": {"argv": ["zsh"]}}
-            return {
-                "address": addr,
-                "name": addr,
-                "cwd": f"/{addr}",
-                "labels": {"fleet.domain": "demo"},
-                "status": {"state": "working" if addr == "t2" else "done", "app": "claude-code"},
-                "foreground": {"pid": 1, "argv": ["claude"]},
-                "turn": 2 if addr == "t2" else 5,
-            }
+            argv = ["zsh"] if addr == "t2" else ["claude"]
+            return {"address": addr, "labels": {"fleet.domain": "demo"}, "status": {"state": "done"},
+                    "foreground": {"pid": 1, "argv": argv}}
 
-        cache = watch_cache.AgentCache(ttl=30.0)
-        with mock.patch.object(fleet, "listed_terminals", side_effect=lambda: listed), \
+        def addresses(agents):
+            return [a["address"] for a in agents]
+
+        with mock.patch.object(fleet, "STATE_DIR", self.sb.state_dir), \
+                mock.patch.object(fleet, "listed_terminals", side_effect=lambda: listed), \
                 mock.patch.object(fleet, "terminal_or_none", side_effect=fake_get):
-            first = cache.load(now=100.0)
-            self.assertEqual([a["address"] for a in first], ["t1", "t2"])
+            changed_at = time.time() - 1
+            self.assertEqual(addresses(fleet.load_agents(fresh_after=changed_at)), ["t1", "t3"])
+            self.assertEqual(addresses(fleet.load_agents(fresh_after=changed_at)), ["t1", "t3"])
             self.assertEqual(gets, ["t1", "t2", "t3"])
 
-            # Next poll 5s later: t1 (done) and t3 (shell) are cached; only t2 (working) is fetched
             gets.clear()
-            second = cache.load(now=105.0)
-            self.assertEqual([a["address"] for a in second], ["t1", "t2"])
-            self.assertEqual(gets, ["t2"])
+            with mock.patch.object(terminal_snapshot, "FRESH_SECONDS", 0.0):
+                self.assertEqual(addresses(fleet.load_agents(fresh_after=changed_at)), ["t1", "t3"])
+                self.assertEqual(gets, ["t3"])
+                listed[0] = dict(listed[0], turn=6)
+                fleet.load_agents(fresh_after=changed_at)
+                self.assertEqual(gets, ["t3", "t1", "t3"])
 
-            # Turn advances on t1 -> t1 refreshed immediately
-            listed[0] = dict(listed[0], turn=6)
             gets.clear()
-            cache.load(now=110.0)
-            self.assertEqual(gets, ["t1", "t2"])
+            fleet.load_agents(fresh_after=time.time())
+            self.assertEqual(gets, ["t1", "t2", "t3"])
 
-            # Past TTL -> t3 refreshed too
             gets.clear()
-            cache.load(now=135.0)
-            self.assertEqual(gets, ["t2", "t3"])
+            with open(f"{terminal_snapshot.snapshot_path(self.sb.state_dir)}.lock", "a") as held, \
+                    mock.patch.object(terminal_snapshot, "LOCK_WAIT_SECONDS", 0.1):
+                fcntl.flock(held, fcntl.LOCK_EX)
+                past_lock = time.time()
+                self.assertEqual(addresses(fleet.load_agents(fresh_after=past_lock)), ["t1", "t3"])
+                self.assertEqual(gets, ["t1", "t2", "t3"])
+                fleet.load_agents(fresh_after=past_lock)
+                self.assertEqual(gets, ["t1", "t2", "t3"])
 
     def test_shared_pr_cache_reuses_within_ttl_and_refreshes_after(self):
         calls = 0

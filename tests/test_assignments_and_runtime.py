@@ -12,7 +12,6 @@ from tests.helpers import COORD_SCRIPTS, ROOT, SWEEP_SCRIPTS, Sandbox, add_scrip
 add_script_paths()
 import assignments  # noqa: E402
 import fleet  # noqa: E402
-import watch_cache  # noqa: E402
 
 
 class TestAssignmentsAndRuntime(unittest.TestCase):
@@ -94,7 +93,7 @@ class TestAssignmentsAndRuntime(unittest.TestCase):
         self.assertIsNone(checked[1]["domain"])
         self.assertEqual(checked[1]["session"], "sess-bbb")
 
-    def test_watch_cache_uses_shared_reconciliation(self):
+    def test_agents_read_from_the_shared_snapshot_carry_assignments(self):
         assignments.save_assignment({
             "name": "d1",
             "domain": "demo",
@@ -114,20 +113,14 @@ case "$1" in
   get) echo '{json.dumps(unlabelled)}' ;;
 esac
 """)
-        res = self.sb.run_python(
-            "import watch_cache; print(watch_cache.AgentCache().load()[0])"
-        )
+        res = self.sb.run_python("import fleet; fleet.load_agents()")
         self.assertEqual(res.returncode, 0, res.stderr)
-        res_json = self.sb.run_python(
-            "import json, fleet, watch_cache\n"
-            "print(json.dumps({'cache': watch_cache.AgentCache().load(), 'fleet': fleet.load_agents()}))"
-        )
+        self.sb.write_stub("hc", "exit 1\n")
+        res_json = self.sb.run_python("import json, fleet\nprint(json.dumps(fleet.load_agents(fresh_after=0)))")
         self.assertEqual(res_json.returncode, 0, res_json.stderr)
         data = json.loads(res_json.stdout)
-        self.assertEqual(data["cache"][0]["domain"], "demo")
-        self.assertEqual(data["cache"][0]["brief"], "/tmp/watch/BRIEF.md")
-        self.assertEqual(data["cache"][0]["domain"], data["fleet"][0]["domain"])
-        self.assertEqual(data["cache"][0]["brief"], data["fleet"][0]["brief"])
+        self.assertEqual(data[0]["domain"], "demo")
+        self.assertEqual(data[0]["brief"], "/tmp/watch/BRIEF.md")
 
     def test_delegate_start_end_rollback_and_resume_lifecycle_uses_assignments(self):
         work = self.sb.root / "wt"
