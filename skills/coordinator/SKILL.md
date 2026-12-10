@@ -54,7 +54,7 @@ leaves out.
    override the title). It sets `fleet.role=coordinator`,
    `fleet.domain=<domain>`, and `inbox.title`, pins the tab unless the
    `herdr.pin_coordinator` setting is false or you pass `--no-pin`, and
-   renames an unnamed Herdr tab without overwriting a tab the user already named. The fleet scripts
+   asks the Coordinator layout's sidebar to rename an unnamed Herdr tab, never one the user already named. The fleet scripts
    and Inbox find you by these labels.
 4. Match the status table's delegates and `hc ls` against the handles in
    Open, by terminal name or session id. Sessions the user started
@@ -161,9 +161,8 @@ the user sees in the inbox pane and all you have after a compaction. It
 names the PR by number or the thing by its name. Without the inbox, or
 when its tools are missing, an ask lives as an `Ask:` in Open and in the
 reply, and a finding goes in the reply and in Later. A task that sends the user
-to a tab gives the tab's label as Herdr shows it, with
-`herdr-app do agent.focus '{"terminal":"<address>"}'` as a step that takes
-them there.
+to a tab gives the tab's label as Herdr shows it, and the terminal's address,
+which they can Cmd-click (Ctrl-click off macOS) to peek at it.
 Batch asks: collect them while work runs and present them in the next
 reply, most consequential first, up to the configured `max_asks` cap
 (default 5); the rest wait in Open. An ask a delegate is blocked on goes

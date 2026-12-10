@@ -284,7 +284,8 @@ covers work you no longer remember, including a PR whose delegate is gone.
 ## A second coordinator
 
 `<scripts>/coordinator_restart.py start <domain> --cwd <its main checkout> --space <space id>`,
-with the space id from `herdr-app ls`. It opens a tab named after the domain
+with the space id from the `herdr.space` label that `hc get <terminal>`
+shows for a terminal in that space. It opens a tab named after the domain
 in title case, or the name `--name` gives, labels and pins the terminal,
 opens the inbox mod's panel beside it when the inbox is installed, starts
 the session and sends `/coordinator <domain>`. The same command restarts and

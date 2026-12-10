@@ -2,12 +2,12 @@
 from __future__ import annotations
 
 import json
-import subprocess
 
 import config
 import fleet
-from fleet import CheckError, COMMAND_TIMEOUT_SECONDS, run
+from fleet import CheckError, run
 
+TAB_NAMED_LABEL = "coordinator.tab-named"
 GENERIC_TAB_NAMES = frozenset({
     "zsh",
     "bash",
@@ -56,36 +56,23 @@ def is_tab_explicitly_named(tab: dict, terminal_app: str | None = None) -> bool:
     return raw.lower() not in generic
 
 
-def _tab_for_terminal(address: str) -> tuple[dict, str | None] | None:
-    """Return `(tab_dict, terminal_app)` for `address` from `herdr-app ls`, or None."""
-    try:
-        listed = subprocess.run(
-            ["herdr-app", "ls"],
-            capture_output=True,
-            text=True,
-            timeout=COMMAND_TIMEOUT_SECONDS,
-        )
-    except (OSError, subprocess.TimeoutExpired):
-        return None
-    if listed.returncode != 0:
-        return None
-    try:
-        shown = json.loads(listed.stdout)
-    except ValueError:
-        return None
-    for space in shown.get("spaces") or []:
-        for tab in space.get("tabs") or []:
-            for term in tab.get("terminals") or []:
-                if term.get("terminal") == address:
-                    return tab, term.get("app")
-    return None
+def _shown_tab_name(labels: dict) -> str | None:
+    """The name of the Herdr app tab that shows the terminal, from its `where` label ("space / tab"), or None."""
+    where = str(labels.get("where") or "")
+    return where.split(" / ", 1)[1].strip() if " / " in where else None
 
 
-def _terminal_labels(address: str) -> dict:
-    """Read current labels on `address`, returning `{}` if unavailable."""
+def _pending_tab_name(labels: dict) -> str | None:
+    """The name an unanswered coordinator.tab-request on the terminal asks for, or None."""
+    request_id, colon, name = str(labels.get(fleet.TAB_REQUEST_LABEL) or "").partition(":")
+    answered = labels.get(TAB_NAMED_LABEL) == request_id
+    return name if colon and request_id and name and not answered else None
+
+
+def _terminal(address: str) -> dict:
+    """The terminal as `hc get` prints it, or `{}` if unavailable."""
     try:
-        info = json.loads(run(["hc", "get", address, "--json"]))
-        return info.get("labels") or {}
+        return json.loads(run(["hc", "get", address, "--json"]))
     except (CheckError, ValueError):
         return {}
 
@@ -107,15 +94,22 @@ def claim_terminal(
         return 0
     if pin is None:
         pin = config.effective_config(domain)["herdr"]["pin_coordinator"]
-    existing = _terminal_labels(address)
-    located = _tab_for_terminal(address)
+    terminal = _terminal(address)
+    existing = terminal.get("labels") or {}
+    shown_tab = _shown_tab_name(existing)
+    pending = _pending_tab_name(existing)
+    new_request = fleet.tab_request(label)
+    named = shown_tab is not None and is_tab_explicitly_named({"name": shown_tab}, (terminal.get("status") or {}).get("app"))
     inbox_title = label
-    if located is not None:
-        tab, terminal_app = located
-        if explicit_name or not is_tab_explicitly_named(tab, terminal_app):
-            fleet.name_tab(tab["id"], label)
-        else:
-            inbox_title = str(tab.get("name") or "").strip() or label
+    tab_request = {}
+    if explicit_name or (shown_tab is not None and not named and pending is None):
+        tab_request = {fleet.TAB_REQUEST_LABEL: new_request} if new_request else {}
+    elif named:
+        inbox_title = shown_tab
+        if pending is not None:
+            tab_request = {fleet.TAB_REQUEST_LABEL: ""}
+    elif pending is not None:
+        inbox_title = pending
     labels = coordinator_labels(
         domain,
         inbox_title,
@@ -124,6 +118,7 @@ def claim_terminal(
     )
     if existing.get("fleet.parent"):
         labels.pop("fleet.parent", None)
+    labels.update(tab_request)
     run(["hc", "label", address, *(f"{k}={v}" for k, v in labels.items())])
     print(f"{domain} coordinator: claimed {address} (title: {inbox_title})")
     return 0

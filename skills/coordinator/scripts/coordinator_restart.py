@@ -243,7 +243,8 @@ def main() -> int:
     start.add_argument("domain")
     start.add_argument("--cwd", required=True)
     start.add_argument("--name", help='the tab and session name; default: the domain in title case, as "Web App"')
-    start.add_argument("--space", help="the Herdr app space id, from `herdr-app ls`; default: this terminal's space")
+    start.add_argument("--space", help="the Herdr space id: the herdr.space label `hc get <terminal>` shows for a "
+                       "terminal in that space; default: this terminal's space")
     start.add_argument("--in", dest="in_terminal", metavar="ADDRESS",
                        help="start in this terminal, which holds only a shell")
     start.add_argument("--parent", metavar="ADDRESS",
@@ -290,7 +291,8 @@ def main() -> int:
             own = fleet.find_agent(herd.agents, own_address or "")
             space = args.space or (own or {}).get("space")
             if not space:
-                raise CheckError("pass --space <space id> from `herdr-app ls`; this terminal has no herdr.space label")
+                raise CheckError("pass --space <space id>, the herdr.space label `hc get <terminal>` shows for a "
+                                 "terminal in that space; this terminal has none")
             effective = config.effective_config(domain)
             herdr_cfg = effective["herdr"]
             labels = coordinator_labels(domain, label, pin=herdr_cfg["pin_coordinator"], parent=parent)

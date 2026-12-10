@@ -148,6 +148,7 @@ esac
         self.assertEqual(res_start.returncode, 0, res_start.stdout + res_start.stderr)
         first_run = run_log.read_text()
         self.assertIn("--label fleet.parent=t0", first_run)
+        self.assertRegex(first_run, r"--label coordinator\.tab-request=[0-9a-f]{12}:Alpha ")
         self.assertNotIn("herdr.pinned", first_run)
 
         # restart across ended terminal carries fleet.parent=t0 without pinning
@@ -177,63 +178,106 @@ esac
 
     def test_claim_names_unnamed_tab_preserves_explicit_tab_and_respects_parent(self):
         run_log = self.sb.root / "claim.log"
-        herdr_state = self.sb.root / "herdr_ls.json"
         term_get = self.sb.root / "hc_get.json"
         self.sb.write_stub("hc", (
             f'cmd="$1"; shift\n'
             f'if [ "$cmd" = "get" ]; then cat "{term_get}"; exit 0; fi\n'
             f'echo "hc $cmd $*" >> "{run_log}"\n'
         ))
-        self.sb.write_stub("herdr-app", (
-            f'cmd="$1"; shift\n'
-            f'if [ "$cmd" = "ls" ]; then cat "{herdr_state}"; exit 0; fi\n'
-            f'echo "herdr-app $cmd $*" >> "{run_log}"\n'
-        ))
+        self.sb.write_stub("herdr-app", f'echo "herdr-app $*" >> "{run_log}"\n')
 
-        # 1) Unnamed tab ("Claude Code") -> renames tab to Web App and sets inbox.title=Web App
-        term_get.write_text(json.dumps({"address": "t1", "labels": {}}))
-        herdr_state.write_text(json.dumps({
-            "spaces": [{"tabs": [{"id": "tb1", "name": "Claude Code", "terminals": [{"terminal": "t1", "app": "claude-code"}]}]}]
-        }))
+        term_get.write_text(json.dumps({"address": "t1", "labels": {"where": "Work / Claude Code"}}))
         res1 = self.sb.run_script(
             COORD_SCRIPTS / "coordinator_restart.py", "claim", "web-app",
             env_extra={"HOME": str(self.sb.root), "HC_TERMINAL_ID": "t1"},
         )
         self.assertEqual(res1.returncode, 0, res1.stdout + res1.stderr)
         log1 = run_log.read_text()
-        self.assertIn('herdr-app do tab.rename {"id": "tb1", "name": "Web App"}', log1)
-        self.assertIn("hc label t1 fleet.role=coordinator fleet.domain=web-app inbox.title=Web App herdr.pinned=1", log1)
+        self.assertRegex(log1, r"hc label t1 fleet\.role=coordinator fleet\.domain=web-app inbox\.title=Web App "
+                               r"herdr\.pinned=1 coordinator\.tab-request=[0-9a-f]{12}:Web App\n")
+        self.assertNotIn("herdr-app", log1)
 
-        # 2) Already named tab ("Custom Workspace") -> preserves tab name & sets inbox.title=Custom Workspace
         run_log.write_text("")
-        herdr_state.write_text(json.dumps({
-            "spaces": [{"tabs": [{"id": "tb1", "name": "Custom Workspace", "terminals": [{"terminal": "t1", "app": "claude-code"}]}]}]
-        }))
+        term_get.write_text(json.dumps({"address": "t1", "labels": {"where": "Work / Custom Workspace"}}))
         res2 = self.sb.run_script(
             COORD_SCRIPTS / "coordinator_restart.py", "claim", "web-app", "--pin",
             env_extra={"HOME": str(self.sb.root), "HC_TERMINAL_ID": "t1"},
         )
         self.assertEqual(res2.returncode, 0, res2.stdout + res2.stderr)
         log2 = run_log.read_text()
-        self.assertNotIn("tab.rename", log2)
+        self.assertNotIn("tab-request", log2)
         self.assertIn("inbox.title=Custom Workspace", log2)
         self.assertIn("herdr.pinned=1", log2)
 
-        # 3) --pin skips herdr.pinned when fleet.parent is already set; bare digits tab gets renamed
         run_log.write_text("")
-        term_get.write_text(json.dumps({"address": "t1", "labels": {"fleet.parent": "t0"}}))
-        herdr_state.write_text(json.dumps({
-            "spaces": [{"tabs": [{"id": "tb2", "name": "2", "terminals": [{"terminal": "t1", "app": "claude-code"}]}]}]
-        }))
+        res_named = self.sb.run_script(
+            COORD_SCRIPTS / "coordinator_restart.py", "claim", "web-app", "--name", "Front End",
+            env_extra={"HOME": str(self.sb.root), "HC_TERMINAL_ID": "t1"},
+        )
+        self.assertEqual(res_named.returncode, 0, res_named.stdout + res_named.stderr)
+        self.assertRegex(run_log.read_text(), r"inbox\.title=Front End .*coordinator\.tab-request=[0-9a-f]{12}:Front End\n")
+
+        run_log.write_text("")
+        term_get.write_text(json.dumps({"address": "t1", "labels": {"fleet.parent": "t0", "where": "Work / 2"}}))
         res3 = self.sb.run_script(
             COORD_SCRIPTS / "coordinator_restart.py", "claim", "api", "--pin",
             env_extra={"HOME": str(self.sb.root), "HC_TERMINAL_ID": "t1"},
         )
         self.assertEqual(res3.returncode, 0, res3.stdout + res3.stderr)
         log3 = run_log.read_text()
-        self.assertIn('tab.rename {"id": "tb2", "name": "Api"}', log3)
+        self.assertRegex(log3, r"coordinator\.tab-request=[0-9a-f]{12}:Api\n")
         self.assertIn("inbox.title=Api", log3)
         self.assertNotIn("herdr.pinned", log3)
+
+        run_log.write_text("")
+        term_get.write_text(json.dumps({"address": "t1", "labels": {}}))
+        res_unshown = self.sb.run_script(
+            COORD_SCRIPTS / "coordinator_restart.py", "claim", "web-app",
+            env_extra={"HOME": str(self.sb.root), "HC_TERMINAL_ID": "t1"},
+        )
+        self.assertEqual(res_unshown.returncode, 0, res_unshown.stdout + res_unshown.stderr)
+        self.assertNotIn("tab-request", run_log.read_text())
+
+        run_log.write_text("")
+        res_named_unshown = self.sb.run_script(
+            COORD_SCRIPTS / "coordinator_restart.py", "claim", "web-app", "--name", "Front End",
+            env_extra={"HOME": str(self.sb.root), "HC_TERMINAL_ID": "t1"},
+        )
+        self.assertEqual(res_named_unshown.returncode, 0, res_named_unshown.stdout + res_named_unshown.stderr)
+        self.assertRegex(run_log.read_text(), r"coordinator\.tab-request=[0-9a-f]{12}:Front End\n")
+
+        run_log.write_text("")
+        term_get.write_text(json.dumps({"address": "t1", "labels": {
+            "where": "Work / 1", "coordinator.tab-request": "abc123:Front End"}}))
+        res_pending = self.sb.run_script(
+            COORD_SCRIPTS / "coordinator_restart.py", "claim", "web-app",
+            env_extra={"HOME": str(self.sb.root), "HC_TERMINAL_ID": "t1"},
+        )
+        self.assertEqual(res_pending.returncode, 0, res_pending.stdout + res_pending.stderr)
+        log_pending = run_log.read_text()
+        self.assertNotIn("tab-request", log_pending)
+        self.assertIn("inbox.title=Front End", log_pending)
+
+        run_log.write_text("")
+        term_get.write_text(json.dumps({"address": "t1", "labels": {
+            "where": "Work / Billing", "coordinator.tab-request": "abc123:Front End"}}))
+        res_renamed = self.sb.run_script(
+            COORD_SCRIPTS / "coordinator_restart.py", "claim", "web-app",
+            env_extra={"HOME": str(self.sb.root), "HC_TERMINAL_ID": "t1"},
+        )
+        self.assertEqual(res_renamed.returncode, 0, res_renamed.stdout + res_renamed.stderr)
+        log_renamed = run_log.read_text()
+        self.assertIn("inbox.title=Billing", log_renamed)
+        self.assertRegex(log_renamed, r"coordinator\.tab-request=\n")
+
+        run_log.write_text("")
+        term_get.write_text(json.dumps({"address": "t1", "labels": {"where": "Work / gemini"}, "status": {"app": "gemini"}}))
+        res_app_named = self.sb.run_script(
+            COORD_SCRIPTS / "coordinator_restart.py", "claim", "web-app",
+            env_extra={"HOME": str(self.sb.root), "HC_TERMINAL_ID": "t1"},
+        )
+        self.assertEqual(res_app_named.returncode, 0, res_app_named.stdout + res_app_named.stderr)
+        self.assertRegex(run_log.read_text(), r"coordinator\.tab-request=[0-9a-f]{12}:Web App\n")
 
         run_log.write_text("")
         term_get.write_text(json.dumps({"address": "t1", "labels": {}}))
