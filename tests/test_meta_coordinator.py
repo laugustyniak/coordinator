@@ -239,6 +239,47 @@ esac
         self.assertNotIn("tab-request", run_log.read_text())
 
         run_log.write_text("")
+        res_named_unshown = self.sb.run_script(
+            COORD_SCRIPTS / "coordinator_restart.py", "claim", "web-app", "--name", "Front End",
+            env_extra={"HOME": str(self.sb.root), "HC_TERMINAL_ID": "t1"},
+        )
+        self.assertEqual(res_named_unshown.returncode, 0, res_named_unshown.stdout + res_named_unshown.stderr)
+        self.assertRegex(run_log.read_text(), r"coordinator\.tab-request=[0-9a-f]{12}:Front End\n")
+
+        run_log.write_text("")
+        term_get.write_text(json.dumps({"address": "t1", "labels": {
+            "where": "Work / 1", "coordinator.tab-request": "abc123:Front End"}}))
+        res_pending = self.sb.run_script(
+            COORD_SCRIPTS / "coordinator_restart.py", "claim", "web-app",
+            env_extra={"HOME": str(self.sb.root), "HC_TERMINAL_ID": "t1"},
+        )
+        self.assertEqual(res_pending.returncode, 0, res_pending.stdout + res_pending.stderr)
+        log_pending = run_log.read_text()
+        self.assertNotIn("tab-request", log_pending)
+        self.assertIn("inbox.title=Front End", log_pending)
+
+        run_log.write_text("")
+        term_get.write_text(json.dumps({"address": "t1", "labels": {
+            "where": "Work / Billing", "coordinator.tab-request": "abc123:Front End"}}))
+        res_renamed = self.sb.run_script(
+            COORD_SCRIPTS / "coordinator_restart.py", "claim", "web-app",
+            env_extra={"HOME": str(self.sb.root), "HC_TERMINAL_ID": "t1"},
+        )
+        self.assertEqual(res_renamed.returncode, 0, res_renamed.stdout + res_renamed.stderr)
+        log_renamed = run_log.read_text()
+        self.assertIn("inbox.title=Billing", log_renamed)
+        self.assertRegex(log_renamed, r"coordinator\.tab-request=\n")
+
+        run_log.write_text("")
+        term_get.write_text(json.dumps({"address": "t1", "labels": {"where": "Work / gemini"}, "status": {"app": "gemini"}}))
+        res_app_named = self.sb.run_script(
+            COORD_SCRIPTS / "coordinator_restart.py", "claim", "web-app",
+            env_extra={"HOME": str(self.sb.root), "HC_TERMINAL_ID": "t1"},
+        )
+        self.assertEqual(res_app_named.returncode, 0, res_app_named.stdout + res_app_named.stderr)
+        self.assertRegex(run_log.read_text(), r"coordinator\.tab-request=[0-9a-f]{12}:Web App\n")
+
+        run_log.write_text("")
         term_get.write_text(json.dumps({"address": "t1", "labels": {}}))
         res_no_pin = self.sb.run_script(
             COORD_SCRIPTS / "coordinator_restart.py", "claim", "web-app", "--no-pin",

@@ -7,6 +7,7 @@ import config
 import fleet
 from fleet import CheckError, run
 
+TAB_NAMED_LABEL = "coordinator.tab-named"
 GENERIC_TAB_NAMES = frozenset({
     "zsh",
     "bash",
@@ -42,14 +43,17 @@ def coordinator_labels(
     return labels
 
 
-def is_tab_explicitly_named(tab: dict) -> bool:
+def is_tab_explicitly_named(tab: dict, terminal_app: str | None = None) -> bool:
     """True when a Herdr tab has a user-assigned or non-generic name."""
     raw = str(tab.get("name") or "").strip()
     if "named" in tab:
         return bool(tab["named"]) and bool(raw)
     if not raw or raw.isdigit():
         return False
-    return raw.lower() not in GENERIC_TAB_NAMES
+    generic = set(GENERIC_TAB_NAMES)
+    if terminal_app and terminal_app.strip():
+        generic.add(terminal_app.strip().lower())
+    return raw.lower() not in generic
 
 
 def _shown_tab_name(labels: dict) -> str | None:
@@ -58,11 +62,17 @@ def _shown_tab_name(labels: dict) -> str | None:
     return where.split(" / ", 1)[1].strip() if " / " in where else None
 
 
-def _terminal_labels(address: str) -> dict:
-    """Read current labels on `address`, returning `{}` if unavailable."""
+def _pending_tab_name(labels: dict) -> str | None:
+    """The name an unanswered coordinator.tab-request on the terminal asks for, or None."""
+    request_id, colon, name = str(labels.get(fleet.TAB_REQUEST_LABEL) or "").partition(":")
+    answered = labels.get(TAB_NAMED_LABEL) == request_id
+    return name if colon and request_id and name and not answered else None
+
+
+def _terminal(address: str) -> dict:
+    """The terminal as `hc get` prints it, or `{}` if unavailable."""
     try:
-        info = json.loads(run(["hc", "get", address, "--json"]))
-        return info.get("labels") or {}
+        return json.loads(run(["hc", "get", address, "--json"]))
     except (CheckError, ValueError):
         return {}
 
@@ -84,15 +94,22 @@ def claim_terminal(
         return 0
     if pin is None:
         pin = config.effective_config(domain)["herdr"]["pin_coordinator"]
-    existing = _terminal_labels(address)
+    terminal = _terminal(address)
+    existing = terminal.get("labels") or {}
     shown_tab = _shown_tab_name(existing)
+    pending = _pending_tab_name(existing)
+    new_request = fleet.tab_request(label)
+    named = shown_tab is not None and is_tab_explicitly_named({"name": shown_tab}, (terminal.get("status") or {}).get("app"))
     inbox_title = label
     tab_request = {}
-    if shown_tab is not None:
-        if explicit_name or not is_tab_explicitly_named({"name": shown_tab}):
-            tab_request = {fleet.TAB_REQUEST_LABEL: fleet.tab_request(label)}
-        else:
-            inbox_title = shown_tab
+    if explicit_name or (shown_tab is not None and not named and pending is None):
+        tab_request = {fleet.TAB_REQUEST_LABEL: new_request} if new_request else {}
+    elif named:
+        inbox_title = shown_tab
+        if pending is not None:
+            tab_request = {fleet.TAB_REQUEST_LABEL: ""}
+    elif pending is not None:
+        inbox_title = pending
     labels = coordinator_labels(
         domain,
         inbox_title,

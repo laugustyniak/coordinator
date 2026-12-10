@@ -63,7 +63,8 @@ Optional:
   every question in one pane. The scripts read its saved questions when it
   is installed.
 - The Coordinator layout for Herdr is in `herdr/`, described under
-  [Herdr sidebar](#herdr-sidebar).
+  [Herdr sidebar](#herdr-sidebar). Its sidebar names the tabs the scripts
+  start. Without it, those tabs keep the app's default names.
 
 Tested on macOS with herdr-core 0.1.21, the Herdr app 0.1.15 and Claude Code
 2.1.325.

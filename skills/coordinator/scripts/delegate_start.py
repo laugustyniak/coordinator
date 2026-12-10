@@ -20,7 +20,8 @@ for a delegate whose terminal is gone, with the session id from its backlog
 handle. A delegate ended with delegate_end.py comes back with
 `delegate_end.py --resume <name>`. The terminal is this coordinator's child,
 so the app lists the delegate under it, and it keeps running when the
-coordinator's session ends. Its tab is named "<domain> [<task>]" and its
+coordinator's session ends. The Coordinator layout's sidebar names its tab
+"<domain> [<task>]", and its
 terminal carries fleet.domain=<domain>, which is how delegate_cap.py,
 fleet_status.py and fleet_watch.py find it. It also carries
 fleet.brief=<the brief's absolute path>, so fleet_watch.py and

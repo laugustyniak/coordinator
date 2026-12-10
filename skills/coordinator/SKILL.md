@@ -54,7 +54,7 @@ leaves out.
    override the title). It sets `fleet.role=coordinator`,
    `fleet.domain=<domain>`, and `inbox.title`, pins the tab unless the
    `herdr.pin_coordinator` setting is false or you pass `--no-pin`, and
-   renames an unnamed Herdr tab without overwriting a tab the user already named. The fleet scripts
+   asks the Coordinator layout's sidebar to rename an unnamed Herdr tab, never one the user already named. The fleet scripts
    and Inbox find you by these labels.
 4. Match the status table's delegates and `hc ls` against the handles in
    Open, by terminal name or session id. Sessions the user started

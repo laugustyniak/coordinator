@@ -315,7 +315,8 @@ def launch(name: str | None, cwd: str, tab_label: str, space: str, labels: dict[
     if name is not None and not TERMINAL_NAME.fullmatch(name):
         raise CheckError(f"{name!r} is not a terminal name: 1 to 32 of a-z, 0-9, - and _")
     tab = tab or f"tb{uuid.uuid4().hex}"
-    all_labels = {"herdr.space": space, "herdr.tab": tab, **labels, TAB_REQUEST_LABEL: tab_request(tab_label)}
+    request = tab_request(tab_label)
+    all_labels = {"herdr.space": space, "herdr.tab": tab, **labels, **({TAB_REQUEST_LABEL: request} if request else {})}
     lineage = ["--parent", parent, "--outlive-parent", "--no-notify"] if parent else ["--no-parent"]
     command = ["hc", "run", "--bg", "--json", *(["--name", name] if name else []), "--cwd", cwd, *lineage]
     for key, value in all_labels.items():
@@ -359,15 +360,17 @@ def terminal_text(address: str, lines: int = 40) -> str:
     return "\n".join(line for line in read_screen(address, lines).splitlines() if line.strip())[-1500:]
 
 
-def tab_request(tab_label: str) -> str:
+def tab_request(tab_label: str) -> str | None:
     """A new coordinator.tab-request label value: a one-time id, then the tab name.
 
-    The coordinator-agents sidebar in the Herdr app renames the terminal's tab
-    once per id, wherever the app runs. It takes 1 to 100 letters, marks,
+    The Coordinator layout's sidebar in the Herdr app renames the terminal's
+    tab once per id, wherever the app runs. It takes 1 to 100 letters, marks,
     digits, punctuation, symbols and spaces, so anything else becomes a space.
+    None when nothing of the name is left.
     """
     name = "".join(c if unicodedata.category(c)[0] in "LMNPS" else " " for c in tab_label)
-    return f"{uuid.uuid4().hex[:12]}:{' '.join(name.split())[:TAB_NAME_MAX_CHARS].strip()}"
+    name = " ".join(name.split())[:TAB_NAME_MAX_CHARS].strip()
+    return f"{uuid.uuid4().hex[:12]}:{name}" if name else None
 
 
 def end_terminal(address: str) -> None:

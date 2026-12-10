@@ -17,7 +17,7 @@ exact command or click, and wait until they say it is done.
 | herdr-core (`hc`) | Runs each agent session in a terminal that stays alive | yes to start delegates; without it a coordinator still reads its notes and status, and `fleet-sweep` works |
 | Herdr app | Shows every session, with delegates nested under their coordinator | yes to start delegates; without it a coordinator still reads its notes and status, and `fleet-sweep` works |
 | Inbox plugin | One pane for every question, task and finding across sessions | recommended |
-| Coordinator layout | Herdr layout with pinned coordinators first, inbox counts and colored agent tiles | optional |
+| Coordinator layout | Herdr layout with pinned coordinators first, inbox counts and colored agent tiles | optional; without it, tabs the scripts start keep the app's default names |
 
 After linking the skills with `install.sh`, run `/coordinator-setup` in Claude Code (or `python3 ~/src/coordinator/skills/coordinator/scripts/config_ctl.py --detect`) for guided configuration of `~/.config/coordinator/config.json` and `instructions.md`.
 
