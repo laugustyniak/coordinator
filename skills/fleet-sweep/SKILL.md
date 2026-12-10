@@ -41,6 +41,12 @@ starts with a verdict:
 | KEEP | In use: open PR, live work, base branch or keep list | Nothing |
 | MAIN | A main checkout the report fast-forwarded, or could not and says why | Tell the user about a checkout it could not move |
 
+After the rows, the report prints one `improvements:` line when the
+coordinator improvements file holds items at two or more sightings with no
+finding recorded. It names the file, the items and the coordinator that
+records them. When that is you, or no owner is set, record each as the
+coordinator skill's notes.md says, in this turn.
+
 With `fast_forward_main_checkouts` set in the coordinator's config, the report
 first fetches each main checkout's remote and runs `git merge --ff-only` when the
 checkout is on the default branch, has no tracked changes and has no local
