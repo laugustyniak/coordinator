@@ -52,7 +52,7 @@ from config import CONFIG, CONFIG_FILE
 from notes_files import NOTES_DIR, DomainFiles, domain_files, domains_in, open_and_later, section_text, why_not_a_domain
 import terminal_snapshot
 from fleet_sessions import ENDED_DIR, ended_record_path, ended_records, session_of, session_of_process
-from terminal_fields import session_in_arguments, status_since
+from terminal_fields import label_count, session_in_arguments, status_since
 
 BACKLOG_DIR = NOTES_DIR
 BRIEFS_DIR = BACKLOG_DIR / "briefs"
@@ -134,7 +134,8 @@ def as_agent(terminal: dict) -> dict:
         tab_label=(labels.get("where") or "").split(" / ", 1)[-1] if has_own_tab else "",
         space=labels.get("herdr.space"),
         tab=labels.get("herdr.tab"),
-        inbox_asks=int(labels.get("inbox.needs-you") or 0),
+        inbox_asks=label_count(labels, "inbox.needs-you"),
+        inbox_findings=label_count(labels, "inbox.findings"),
         inbox_status=labels.get("inbox.status") or "",
     )
 

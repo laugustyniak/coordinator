@@ -120,7 +120,7 @@ def collect(args: argparse.Namespace, quick: bool = False) -> dict:
         status_line = agent["inbox_status"]
         asks = [
             dict(holder=holder, kind=item["kind"], ask=item["ask"], count=1,
-                 since=dt.datetime.fromtimestamp(item["at"] / 1000, dt.timezone.utc))
+                 since=inbox_state.saved_at(item))
             for item in (session["ledger"]["items"] if session else [])
         ] if inbox_enabled else []
         if inbox_enabled and not session and agent["inbox_asks"]:
@@ -133,10 +133,9 @@ def collect(args: argparse.Namespace, quick: bool = False) -> dict:
 
     def findings_of(agent: dict, holder: str) -> list[dict]:
         return [
-            dict(holder=holder, title=finding.get("title") or "",
-                 since=dt.datetime.fromtimestamp(finding["at"] / 1000, dt.timezone.utc) if finding.get("at") else None)
-            for finding in inbox_state.open_findings(saved_inbox.get(fleet.session_of(agent)))
-        ]
+            dict(holder=holder, title=finding.get("title") or "", count=finding["count"], since=inbox_state.saved_at(finding))
+            for finding in inbox_state.findings_of(agent, saved_inbox.get(fleet.session_of(agent)))
+        ] if inbox_enabled else []
 
     asks = asks_of(coordinator, "coordinator") if coordinator else []
     asks += notes_asks(domain, inbox_file)
@@ -257,7 +256,7 @@ def render(state: dict) -> str:
     start_of_time = dt.datetime.min.replace(tzinfo=dt.timezone.utc)
     waiting_prs = [
         (ask["since"] or start_of_time, "the user",
-         f"{age(ask['since'], now) if ask['since'] else 'now':>4}  {ask['kind']:<8}  {ask['holder']}  {ask['ask']}")
+         f"{inbox_state.waited(ask, now):>4}  {ask['kind']:<8}  {ask['holder']}  {ask['ask']}")
         for ask in asks
     ]
     for repo, pr, holders in rows:
@@ -280,7 +279,7 @@ def render(state: dict) -> str:
         f"{counted(len(delegates), 'delegate', 'delegates')} ({count_text}). "
         f"{counted(len(rows), 'open pull request', 'open pull requests')}. "
         f"{counted(sum(a['count'] for a in asks), 'question or task waits', 'questions and tasks wait')} on the user."
-        + (f" {counted(len(state['findings']), 'finding sits', 'findings sit')} in delegates' inboxes."
+        + (f" {counted(sum(f['count'] for f in state['findings']), 'finding sits', 'findings sit')} in delegates' inboxes."
            if state["findings"] else ""),
     ]
     if state["slots"]:
@@ -296,9 +295,9 @@ def render(state: dict) -> str:
             out += ["", f"{heading} ({len(groups[key])})"] + [f"  {line}" for line in groups[key]]
 
     if state["findings"]:
-        out += ["", f"Findings in delegates' inboxes ({len(state['findings'])})"]
+        out += ["", f"Findings in delegates' inboxes ({sum(f['count'] for f in state['findings'])})"]
         for finding in sorted(state["findings"], key=lambda f: f["since"] or start_of_time):
-            out.append(f"  {age(finding['since'], now) if finding['since'] else 'now':>4}  {finding['holder']}  {finding['title']}")
+            out.append(f"  {age(finding['since'], now):>4}  {finding['holder']}  {finding['title']}")
 
     if without_pr:
         out += ["", f"Delegates with no open pull request ({len(without_pr)})"]

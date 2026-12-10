@@ -49,7 +49,8 @@ class TestAfterCompaction(unittest.TestCase):
         ago = int((time.time() - 3 * 60 * 60) * 1000)
         self.save(
             [self.coordinator(), self.delegate("t2", "build it", status_ms=ago), self.delegate("t3", "review it", "done")],
-            {"sess-t1": [{"kind": "question", "ask": "Merge it now?", "at": ago}],
+            {"sess-t1": [{"kind": "question", "ask": "Merge it now?", "at": ago},
+                         {"kind": "question", "ask": "Keep the old name?", "at": None}],
              "sess-t2": [{"kind": "task", "ask": "Sign in to the staging site", "at": ago}]},
         )
         res = self.run_mode()
@@ -57,8 +58,9 @@ class TestAfterCompaction(unittest.TestCase):
         self.assertFalse(self.gh_calls.exists())
         lines = res.stdout.splitlines()
         self.assertTrue(lines[0].startswith("No fleet watcher runs for demo"), lines[0])
-        self.assertIn("Waiting on the user (2):", lines)
+        self.assertIn("Waiting on the user (3):", lines)
         self.assertIn("coordinator  Merge it now?", res.stdout)
+        self.assertIn("  ?  question  coordinator  Keep the old name?", lines)
         self.assertIn("[build it]  Sign in to the staging site", res.stdout)
         self.assertIn("  [build it]  working for 3h", lines)
         self.assertIn("  [review it]  done", lines)

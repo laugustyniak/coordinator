@@ -31,6 +31,7 @@ from typing import Callable
 import backlog
 import config
 import fleet
+import inbox_state
 from watch_lock import watcher_running
 
 SECTIONS_READ_AGAIN = ("## Boundary", "## Standing yes", "## Open")
@@ -183,7 +184,7 @@ def after_compaction_block(state: dict) -> str:
     if asks:
         waiting = sum(ask["count"] for ask in asks)
         out.append(f"Waiting on the user ({waiting}):")
-        out += ["  " + shortened(f"{fleet.age(ask['since'], now) if ask['since'] else 'now':>4}  {ask['kind']:<8}  "
+        out += ["  " + shortened(f"{inbox_state.waited(ask, now):>4}  {ask['kind']:<8}  "
                                 f"{ask['holder']}  {ask['ask']}") for ask in asks[:MOST_ASKS_LISTED]]
         out += and_more(len(asks) - MOST_ASKS_LISTED)
     else:
