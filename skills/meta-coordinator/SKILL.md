@@ -146,6 +146,12 @@ Principle #4*):
   covers it), sending external messages/issues/PR reviews, destructive or
   irreversible actions, expanding scope beyond what the user asked, and
   product/design/taste decisions.
+- **You run a child's merge** when the user answers its merge question in your
+  own session or inbox. First check that CI passes and the PR is mergeable.
+  Then run `gh pr merge --match-head-commit <sha>`, with the head the child's
+  question showed or, failing that, the head when the user answered. If the
+  head has moved since, ask again. Tell the child; it installs and cleans up
+  when its watcher reports the merge.
 
 ## Global WIP discipline
 
