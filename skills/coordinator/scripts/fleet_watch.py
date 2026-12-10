@@ -31,7 +31,7 @@ import fleet  # noqa: E402
 import notes_files  # noqa: E402
 from due_steps import due_lines  # noqa: E402
 from mac_clock import MacClock  # noqa: E402
-from slot_queue import SlotWatch  # noqa: E402
+from slot_watch import SlotWatch  # noqa: E402
 from update_check import update_line  # noqa: E402
 from waiting_label import declare_waiting  # noqa: E402
 from watch_cache import (StateSaver, failures_carried_over, github_blind_line,  # noqa: E402

@@ -157,9 +157,9 @@ class TestLineInCapCheck(SlotSandbox):
         self.set_terminals(make_terminal("t2", "a1", "alpha", "working"))
         self.write_log(dict(coordinator="coordinator-beta", decision="refused: global_cap", at=at(60)))
         polled = self.sb.run_python(
-            "import json, time, fleet, slot_queue\n"
+            "import json, time, fleet, slot_queue, slot_watch\n"
             f"agents = fleet.Fleet({str(self.terminals)!r}).agents\n"
-            "watch, now = slot_queue.SlotWatch('beta'), time.time()\n"
+            "watch, now = slot_watch.SlotWatch('beta'), time.time()\n"
             "lines = [watch.poll(agents, now), watch.poll(agents, now + 11), watch.poll(agents, now + 12)]\n"
             "print(json.dumps(lines))")
         self.assertEqual(polled.returncode, 0, polled.stdout + polled.stderr)
@@ -169,6 +169,35 @@ class TestLineInCapCheck(SlotSandbox):
         self.assertTrue(second[0].startswith("slot free · 1 of 2 delegates working globally · your turn until "))
         self.assertEqual(third, [])
         self.assertEqual(self.decisions()[-1], ("coordinator-beta", "turn"))
+
+    def test_the_watcher_gives_no_turn_when_a_cap_check_takes_the_slot_while_it_decides(self):
+        self.set_terminals(make_terminal("t2", "a1", "alpha", "working"))
+        self.write_log(dict(coordinator="coordinator-beta", decision="refused: global_cap", at=at(60)))
+        taken = dict(coordinator="coordinator-gamma", decision="allowed", delegate="g1", adds=True, at=at(0))
+        polled = self.sb.run_python(
+            "import fcntl, json, time, fleet, slot_queue, slot_watch\n"
+            f"agents = fleet.Fleet({str(self.terminals)!r}).agents\n"
+            "built, decide = [], slot_queue.Slots\n"
+            "def lock_is_held():\n"
+            "    with open(f'{slot_queue.LOG}.lock', 'a') as lock:\n"
+            "        try:\n"
+            "            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)\n"
+            "        except BlockingIOError:\n"
+            "            return True\n"
+            "        fcntl.flock(lock, fcntl.LOCK_UN)\n"
+            "        return False\n"
+            "def deciding(*args, **kwargs):\n"
+            "    built.append(lock_is_held())\n"
+            "    if len(built) == 2:\n"
+            f"        open({str(self.log)!r}, 'a').write({json.dumps(taken)!r} + '\\n')\n"
+            "    return decide(*args, **kwargs)\n"
+            "slot_queue.Slots = deciding\n"
+            "watch, now = slot_watch.SlotWatch('beta'), time.time()\n"
+            "lines = [watch.poll(agents, now), watch.poll(agents, now + 11)]\n"
+            "print(json.dumps(dict(lines=lines, locked=built, free_since=watch.free_since)))")
+        self.assertEqual(polled.returncode, 0, polled.stdout + polled.stderr)
+        self.assertEqual(json.loads(polled.stdout), dict(lines=[[], []], locked=[False, False, True], free_since=None))
+        self.assertNotIn(("coordinator-beta", "turn"), self.decisions())
 
 
 def named(address: str, name: str, domain: str, status: str, settled_ago: float | None = None) -> dict:
