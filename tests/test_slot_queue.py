@@ -12,7 +12,6 @@ from tests.helpers import COORD_SCRIPTS, Sandbox, add_script_paths, make_termina
 
 add_script_paths()
 import slot_queue  # noqa: E402
-import slot_watch  # noqa: E402
 
 NOTES = "# {0}\n\n## Boundary\nOwns.\n\n## Standing yes\n\n## Open\n\n## Done\n"
 
@@ -176,19 +175,28 @@ class TestLineInCapCheck(SlotSandbox):
         self.write_log(dict(coordinator="coordinator-beta", decision="refused: global_cap", at=at(60)))
         taken = dict(coordinator="coordinator-gamma", decision="allowed", delegate="g1", adds=True, at=at(0))
         polled = self.sb.run_python(
-            "import json, time, fleet, slot_queue, slot_watch\n"
+            "import fcntl, json, time, fleet, slot_queue, slot_watch\n"
             f"agents = fleet.Fleet({str(self.terminals)!r}).agents\n"
             "built, decide = [], slot_queue.Slots\n"
+            "def lock_is_held():\n"
+            "    with open(f'{slot_queue.LOG}.lock', 'a') as lock:\n"
+            "        try:\n"
+            "            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)\n"
+            "        except BlockingIOError:\n"
+            "            return True\n"
+            "        fcntl.flock(lock, fcntl.LOCK_UN)\n"
+            "        return False\n"
             "def deciding(*args, **kwargs):\n"
-            "    built.append(1)\n"
+            "    built.append(lock_is_held())\n"
             "    if len(built) == 2:\n"
             f"        open({str(self.log)!r}, 'a').write({json.dumps(taken)!r} + '\\n')\n"
             "    return decide(*args, **kwargs)\n"
             "slot_queue.Slots = deciding\n"
             "watch, now = slot_watch.SlotWatch('beta'), time.time()\n"
-            "print(json.dumps([watch.poll(agents, now), watch.poll(agents, now + 11)]))")
+            "lines = [watch.poll(agents, now), watch.poll(agents, now + 11)]\n"
+            "print(json.dumps(dict(lines=lines, locked=built, free_since=watch.free_since)))")
         self.assertEqual(polled.returncode, 0, polled.stdout + polled.stderr)
-        self.assertEqual(json.loads(polled.stdout), [[], []])
+        self.assertEqual(json.loads(polled.stdout), dict(lines=[[], []], locked=[False, False, True], free_since=None))
         self.assertNotIn(("coordinator-beta", "turn"), self.decisions())
 
 
