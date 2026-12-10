@@ -11,6 +11,10 @@ from tests.reply_case import ReplyFormatCase
 class TestReplyCheck(ReplyFormatCase):
     REPLY = "- Web, done: {news}\n- iOS, idle: nothing new.\n"
 
+    def setUp(self):
+        super().setUp()
+        self.stub_terminals()
+
     def test_a_domain_line_over_three_sentences_is_flagged(self):
         three = self.check("reply", self.REPLY.format(news="Levels work. The cap is untested. It reruns later."))
         self.assertEqual(three.returncode, 0, three.stdout)
@@ -97,14 +101,26 @@ class TestReplyCheck(ReplyFormatCase):
         wrapped_long = arrived.replace("Next: Recheck.\n", "Next: Recheck.\nAnd more.\n")
         self.assertIn("1 line beyond its three", self.check("report", wrapped_long).stdout)
 
-    def report_from_terminal(self, said: str, label: str | None, terminal_known: bool = True):
-        labels = {} if label is None else {"inbox.needs-you": label}
-        hc_get = f"echo '{json.dumps(dict(address='t5', labels=labels))}'" if terminal_known else "echo gone >&2; exit 3"
-        self.sb.write_stub("hc", hc_get)
+    def stub_terminals(self, **labels_by_terminal):
+        cases = "".join(f"  {address}) echo '{json.dumps(dict(address=address, labels=labels))}' ;;\n"
+                        for address, labels in labels_by_terminal.items())
+        self.sb.write_stub("hc", f'case "$2" in\n{cases}  *) echo gone >&2; exit 3 ;;\nesac\n')
+
+    def report(self, said: str, *args, tag: str | None = None, checked_from: str = "t5"):
         report = f"Result: Levels work.\nNext: Recheck.\nNeeds the user: {said}\n"
+        if tag:
+            report = f'<hc from="{tag}">{report}</hc>\n'
         draft = self.sb.root / "report.md"
         draft.write_text(report)
-        return self.sb.run_script(COORD_SCRIPTS / "reply_check.py", "report", str(draft), env_extra={"HC_TERMINAL_ID": "t5"})
+        return self.sb.run_script(COORD_SCRIPTS / "reply_check.py", "report", str(draft), *args,
+                                  env_extra={"HC_TERMINAL_ID": checked_from})
+
+    def report_from_terminal(self, said: str, label: str | None, terminal_known: bool = True):
+        if terminal_known:
+            self.stub_terminals(t5={} if label is None else {"inbox.needs-you": label})
+        else:
+            self.stub_terminals()
+        return self.report(said)
 
     def test_a_report_must_agree_with_its_terminals_needs_you_label(self):
         denied = self.report_from_terminal("no", "1")
@@ -123,6 +139,21 @@ class TestReplyCheck(ReplyFormatCase):
         no_terminal = self.report_from_terminal("no", None, terminal_known=False)
         self.assertEqual(no_terminal.returncode, 0, no_terminal.stdout)
         self.assertIn("was not compared", no_terminal.stdout)
+
+    def test_a_received_report_is_checked_against_the_terminal_in_its_hc_tag(self):
+        self.stub_terminals(t0={"inbox.needs-you": "2"}, t5={"inbox.needs-you": "0"}, t7={"inbox.needs-you": "1"})
+        true_no = self.report("no", tag="t5", checked_from="t0")
+        self.assertEqual(true_no.returncode, 0, true_no.stdout)
+        false_no = self.report("no", tag="t7", checked_from="t0")
+        self.assertEqual(false_no.returncode, 1)
+        self.assertIn("terminal t7's inbox.needs-you label shows 1", false_no.stdout)
+        named = self.report("no", "--terminal", "t7", tag="t5", checked_from="t0")
+        self.assertEqual(named.returncode, 1)
+        self.assertIn("terminal t7's", named.stdout)
+        quoted = self.sb.root / "quoted.md"
+        quoted.write_text('Result: reply_check.py reads <hc from="t7"> tags.\nNext: Recheck.\nNeeds the user: no\n')
+        own_draft = self.sb.run_script(COORD_SCRIPTS / "reply_check.py", "report", str(quoted), env_extra={"HC_TERMINAL_ID": "t5"})
+        self.assertEqual(own_draft.returncode, 0, own_draft.stdout)
 
     def test_a_missing_file_exits_2(self):
         missing = self.sb.run_script(COORD_SCRIPTS / "reply_check.py", "reply", str(self.sb.root / "none.md"))

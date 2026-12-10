@@ -30,13 +30,15 @@ When reply_skeleton.py printed a skeleton from this terminal (HC_TERMINAL_ID),
 the reply must list the same domains in the same order, each in the state the
 skeleton gave. Without such a skeleton, this part is skipped.
 
-A report up has three lines and nothing else. When HC_TERMINAL_ID names the
-sending terminal, "Needs the user" must agree with that terminal's
-inbox.needs-you label (read with `hc get`): "no" fails when the label is above
-0, and "yes" fails when it is 0. A label or terminal that cannot be read is
-noted and does not fail the report. It may open with
-"From <domain>, <time>: " and arrive inside <hc from="..."> tags, which are
-dropped.
+A report up has three lines and nothing else. "Needs the user" must agree with
+the sending terminal's inbox.needs-you label (read with `hc get`): "no" fails
+when the label is above 0, and "yes" fails when it is 0. The sending terminal
+is the one --terminal names, else the one in the <hc from="..."> tag that
+starts a line of the report, else HC_TERMINAL_ID, for a child that checks its
+own draft. A label or terminal that cannot be read is noted and does not fail
+the report.
+It may open with "From <domain>, <time>: " and arrive inside <hc from="...">
+tags, which are dropped.
 
   Result: <what finished, or changed>
   Next: <what happens next>
@@ -73,6 +75,7 @@ LIST_ITEM_BREAK = re.compile(r"\n(?=\s*(?:[-*]|\d+\.)\s)")
 NOT_AN_ABBREVIATION = r"(?<!\be\.g\.)(?<!\bi\.e\.)(?<!\bvs\.)(?<!\betc\.)"
 SENTENCE_END = re.compile(NOT_AN_ABBREVIATION + r"(?<=[.!?])[\"')\]]*\s+(?=\S)")
 HC_TAG = re.compile(r"</?hc\b[^>]*>")
+HC_FROM = re.compile(r'^\s*<hc\s[^>]*?(?<=\s)from="([^"]*)"', re.MULTILINE)
 REPORT_LABELS = ("Result", "Next", "Needs the user")
 DOMAIN_LINE_REST = (
     re.compile(r"(?:question waits|\d+ questions wait) in its tab\."),
@@ -173,11 +176,18 @@ def check_reply(text: str, domains: set[str] = frozenset(), expected: list[tuple
     return problems
 
 
-def needs_you_label() -> tuple[int | None, str | None]:
-    """The count in the sending terminal's inbox.needs-you label, or None with the reason it could not be read."""
-    terminal = os.environ.get("HC_TERMINAL_ID")
+def sending_terminal(text: str, named: str | None) -> str | None:
+    """The terminal that sent the report: --terminal, else its <hc from> tag, else HC_TERMINAL_ID."""
+    if named is not None:
+        return named or None
+    tagged = HC_FROM.search(text)
+    return (tagged and tagged.group(1)) or os.environ.get("HC_TERMINAL_ID") or None
+
+
+def needs_you_label(terminal: str | None) -> tuple[int | None, str | None]:
+    """The count in the terminal's inbox.needs-you label, or None with the reason it could not be read."""
     if not terminal:
-        return None, "HC_TERMINAL_ID is unset, so the sending terminal is unknown"
+        return None, "--terminal is empty, or the report has no <hc from> tag and HC_TERMINAL_ID is unset, so the sending terminal is unknown"
     try:
         got = subprocess.run(["hc", "get", terminal, "--json"], capture_output=True, text=True, timeout=30)
         if got.returncode != 0:
@@ -186,20 +196,21 @@ def needs_you_label() -> tuple[int | None, str | None]:
         return int(labels[NEEDS_YOU_LABEL]), None
     except KeyError:
         return None, f"terminal {terminal} has no {NEEDS_YOU_LABEL} label"
-    except (OSError, subprocess.TimeoutExpired, ValueError, AttributeError) as error:
+    except (OSError, subprocess.TimeoutExpired, ValueError, AttributeError, TypeError) as error:
         return None, f"terminal {terminal}'s {NEEDS_YOU_LABEL} label could not be read: {error}"
 
 
-def label_problems(needs: str, count: int) -> list[str]:
+def label_problems(needs: str, count: int, terminal: str) -> list[str]:
     says_yes = needs.lower().startswith("yes")
     if not says_yes and count > 0:
-        return [f'"Needs the user: no" but this terminal\'s {NEEDS_YOU_LABEL} label shows {count}: its inbox holds something for the user']
+        return [f'"Needs the user: no" but terminal {terminal}\'s {NEEDS_YOU_LABEL} label shows {count}: its inbox holds something for the user']
     if says_yes and count == 0:
-        return [f'"Needs the user: yes" but this terminal\'s {NEEDS_YOU_LABEL} label shows 0: its inbox holds nothing for the user']
+        return [f'"Needs the user: yes" but terminal {terminal}\'s {NEEDS_YOU_LABEL} label shows 0: its inbox holds nothing for the user']
     return []
 
 
-def check_report(text: str) -> list[str]:
+def check_report(text: str, terminal: str | None = None) -> list[str]:
+    sender = sending_terminal(text, terminal)
     lines = [line.strip() for line in HC_TAG.sub("", text).splitlines() if line.strip()]
     if not lines:
         return ["the report is empty"]
@@ -223,11 +234,11 @@ def check_report(text: str) -> list[str]:
     if needs and not NEEDS_THE_USER_VALUE.match(needs):
         problems.append('"Needs the user:" must say "no", or "yes," and then the ask')
     elif needs:
-        count, unreadable = needs_you_label()
+        count, unreadable = needs_you_label(sender)
         if count is None:
             print(f"reply_check: note: \"Needs the user\" was not compared with the {NEEDS_YOU_LABEL} label: {unreadable}")
         else:
-            problems += label_problems(needs, count)
+            problems += label_problems(needs, count, sender)
     if extra:
         problems.append(f"the report has {len(extra)} line{'s' if len(extra) != 1 else ''} beyond its three: {extra[0][:60]}")
     return problems
@@ -239,6 +250,8 @@ def main() -> int:
     parser.add_argument("file", nargs="?", default="-", help="default: standard input")
     parser.add_argument("--domain", action="append", default=[], metavar="NAME",
                         help="a child domain the needs-you check should know; repeatable")
+    parser.add_argument("--terminal", metavar="ADDRESS",
+                        help="report: the sending terminal, when the text has no <hc from> tag or names another")
     args = parser.parse_intermixed_args()
     try:
         text = sys.stdin.read() if args.file == "-" else open(args.file, encoding="utf-8").read()
@@ -248,7 +261,7 @@ def main() -> int:
     if args.kind == "reply":
         problems = check_reply(text, {plain(name) for name in args.domain}, pending_roll_call())
     else:
-        problems = check_report(text)
+        problems = check_report(text, args.terminal)
     if problems:
         print("\n".join(f"reply_check: {problem}" for problem in problems))
         return 1
