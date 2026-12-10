@@ -162,6 +162,91 @@ class TestPrsAndEnded(unittest.TestCase):
         self.assertFalse(wt_ahead.exists())
 
 
+IMPROVEMENTS = """# Coordinator improvements
+
+## Open
+
+### Two sightings, open
+Kind: issue
+State: open
+Evidence:
+- 2026-12-01 · search · first
+- 2026-12-03 · billing · second
+Change: x
+How we will know: y
+
+### One sighting
+Kind: issue
+State: open
+Evidence:
+- 2026-12-02 · search · only
+Change: x
+How we will know: y
+
+### Finding already recorded
+Kind: opportunity
+State: finding recorded 2026-12-04
+Evidence:
+- 2026-12-01 · search · first
+- 2026-12-04 · search · second
+Change: x
+How we will know: y
+
+### Fix did not hold
+Kind: issue
+State: reopened 2026-12-08, the fix did not hold (https://github.com/o/r/pull/7)
+Evidence:
+- 2026-12-01 · search · first
+- 2026-12-08 · billing · after the fix
+Change: x
+How we will know: y
+
+## Shipped
+
+### Shipped item
+Kind: issue
+State: shipped https://github.com/o/r/pull/3
+Evidence:
+- 2026-11-01 · search · first
+- 2026-11-02 · search · second
+Change: x
+How we will know: y
+"""
+
+
+class TestImprovementsCount(unittest.TestCase):
+    def report(self, config_overrides=None, improvements=None):
+        sb = Sandbox(config_overrides)
+        self.addCleanup(sb.cleanup)
+        if improvements is not None:
+            (sb.backlog_dir / "coordinator-improvements.md").write_text(improvements)
+        repo = sb.root / "repo"
+        repo.mkdir()
+        subprocess.run(["git", "-C", str(repo), "init", "-q", "-b", "main"], check=True)
+        sb.write_stub("gh", "echo '[]'\n")
+        sb.write_stub("hc", 'echo \'{"terminals":[]}\'\n')
+        sb.write_stub("lsof", "exit 0\n")
+        res = sb.run_script(SWEEP_SCRIPTS / "sweep.py", "report", str(repo), "--no-sizes")
+        self.assertEqual(res.returncode, 0, res.stdout + res.stderr)
+        return [line for line in res.stdout.splitlines() if line.startswith("improvements:")]
+
+    def test_counts_open_and_reopened_items_with_two_sightings(self):
+        lines = self.report(improvements=IMPROVEMENTS)
+        self.assertEqual(len(lines), 1, lines)
+        self.assertIn("improvements: 2 items", lines[0])
+        self.assertIn("Two sightings, open; Fix did not hold.", lines[0])
+        self.assertIn("The coordinator that reads this line records each", lines[0])
+
+    def test_names_the_owner_when_set(self):
+        lines = self.report({"improvements_owner": "tools"}, IMPROVEMENTS)
+        self.assertIn("The tools coordinator records each", lines[0])
+
+    def test_silent_when_file_missing_or_nothing_waits(self):
+        self.assertEqual(self.report(), [])
+        nothing_waits = "## Open\n\n### One sighting\nState: open\nEvidence:\n- 2026-12-02 · search · only\n"
+        self.assertEqual(self.report(improvements=nothing_waits), [])
+
+
 def git_in(repo, *args):
     return subprocess.run(["git", "-C", str(repo), *args], check=True, capture_output=True, text=True).stdout.strip()
 

@@ -24,6 +24,7 @@
   "open_ask_patterns": ["waits on Sam\\b"],
   "check_for_updates": false,
   "fast_forward_main_checkouts": false,
+  "improvements_owner": null,
   "profiles": {},
   "active_profile": null,
   "domains": {}

@@ -52,11 +52,12 @@ DEFAULTS = {
     "open_ask_patterns": [],
     "check_for_updates": True,
     "fast_forward_main_checkouts": False,
+    "improvements_owner": None,
     "profiles": {},
     "active_profile": None,
     "domains": {},
 }
-TYPES_OF_UNSET_DEFAULTS = {"notes_limit_kb": int, "done_limit_kb": int, "instructions_file": str, "inbox_store": str, "active_profile": str}
+TYPES_OF_UNSET_DEFAULTS = {"notes_limit_kb": int, "done_limit_kb": int, "instructions_file": str, "inbox_store": str, "active_profile": str, "improvements_owner": str}
 OLDER_NAMES = {"backlog_dir": "notes_dir", "backlog_limit_kb": "notes_limit_kb"}
 # Accepted and ignored so older config files keep working during upgrade.
 DEPRECATED_KEYS = {"pr_limits", "delegate_codex_overrides"}
@@ -146,6 +147,8 @@ def _validate_layer(raw: dict, source: str, *, allowed_keys: set[str], allow_ali
                 raise ValueError(f"{source}: worktree_template must be non-empty and contain <name>")
         if key == "instructions_file" and value is not None and not value.strip():
             raise ValueError(f"{source}: instructions_file cannot be empty")
+        if key == "improvements_owner" and value is not None and not value.strip():
+            raise ValueError(f"{source}: improvements_owner cannot be empty")
         if key == "herdr":
             bad_herdr = sorted(set(value) - HERDR_KEYS)
             if bad_herdr:

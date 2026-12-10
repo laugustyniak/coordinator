@@ -13,7 +13,8 @@ config key fast_forward_main_checkouts makes it fast-forward each main
 checkout to its remote's default branch and print a MAIN row for each one
 it moved or left alone. It also counts the
 records of ended delegates whose PR merged or closed or whose worktree is
-gone.
+gone. Last, it prints how many items in <notes_dir>/coordinator-improvements.md
+have two or more sightings and no finding recorded, when there are any.
 
 prune-ended removes those records from the coordinator's <state_dir>/ended
 and prints each one's name, domain, program and session id. --list prints
@@ -41,6 +42,7 @@ import assignments  # noqa: E402
 from config import CONFIG  # noqa: E402
 import runtime  # noqa: E402
 from ended import ended_record_rows, ended_records, prune_ended  # noqa: E402
+from improvements import improvements_line  # noqa: E402
 from diskuse import scratch_rows, simulator_rows, size_mb  # noqa: E402
 from mainsync import fast_forward_row  # noqa: E402
 from parking import park_ignored, split_build_output, unpark  # noqa: E402
@@ -296,6 +298,9 @@ def report(args):
         print(f"{verdict:5} {text}")
     if not rows:
         print("nothing to sweep: no worktrees, landed branches, stale scratch or stray processes")
+    waiting = improvements_line()
+    if waiting:
+        print(waiting)
     return 0
 
 

@@ -93,6 +93,22 @@ then shows only what changed after the one you wrote from. When the reply
 covered only some domains, as the one-paragraph form does, name them with
 `--sent --domain <name>`, once for each.
 
+## Compound
+
+Friction with the coordinator, meta-coordinator or fleet-sweep skills or
+their scripts goes in the coordinator improvements file from its first
+sighting, as `../coordinator/notes.md`'s "The coordinator improvements
+file" says. A child's report of such friction goes there too, under the
+child's domain. When `improvements_owner` names another domain, its
+coordinator records the finding; with no owner set, you record it when
+you add the second sighting. The finding is a proposal: build nothing
+until the user says yes.
+
+For other friction, note the first occurrence in your Later. On the
+second, propose the rule to the user when it is in your portfolio;
+otherwise add it to the notes of the domain that owns it, marked
+"from <portfolio>".
+
 ## Non-implementation boundary
 
 - Never create git worktrees, branches, PRs, or direct worker delegates from this

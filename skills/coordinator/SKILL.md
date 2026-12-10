@@ -27,7 +27,7 @@ leaves out.
 
 | File | Read it when |
 |---|---|
-| [notes.md](notes.md) | You create a domain's notes, decide where text that outlives a turn goes, get a `rule ·` or `OVER` line about the notes, or trim them |
+| [notes.md](notes.md) | You create a domain's notes, decide where text that outlives a turn goes, get a `rule ·` or `OVER` line about the notes, trim them, or meet friction with the coordinator skills |
 | [fleet.md](fleet.md) | You start, message, end or resume a delegate, arm the watcher, handle a line it prints, answer a question about the whole domain, or reach another coordinator |
 | [brief.md](brief.md) | You write a delegate's brief |
 | [restart.md](restart.md) | The user, another coordinator or `coordinator_restart.py` asks for a restart |
@@ -276,10 +276,19 @@ sessions' staged work stays out.
 ## Compound
 
 You are the one session that sees friction repeat: the same question twice,
-a brief that failed, a tool problem hit again. Note the first occurrence in
-Later, or in Open while the notes are in one piece. On the second, propose the skill, rule or script to the user when it
-is in the domain; otherwise add it to the notes of the domain that owns it,
-marked "from <domain>".
+a brief that failed, a tool problem hit again.
+
+Friction with the coordinator, meta-coordinator or fleet-sweep skills or
+their scripts goes in the coordinator improvements file from its first
+sighting, as notes.md's "The coordinator improvements file" says. Every
+domain's coordinator adds to that one file, so a second sighting counts
+wherever it happens. The finding at the second sighting is a proposal:
+build nothing until the user says yes.
+
+For other friction, note the first occurrence in Later, or in Open while
+the notes are in one piece. On the second, propose the skill, rule or
+script to the user when it is in the domain; otherwise add it to the notes
+of the domain that owns it, marked "from <domain>".
 
 ## When the user is away
 

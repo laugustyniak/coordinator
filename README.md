@@ -157,6 +157,7 @@ another config file. Supports `profiles` and per-domain overrides (`domains`).
 | `open_ask_patterns` | regular expressions, matched ignoring case, for other ways your notes mark an open ask | none |
 | `check_for_updates` | whether the fleet watcher checks, at its first wake-up each day, that the clone is up to date with its upstream | `true` |
 | `fast_forward_main_checkouts` | whether the fleet sweep's report fetches each main checkout's remote and fast-forwards the checkout when it is on the default branch, has no tracked changes and has no local commits. It never stashes, resets or switches branches | `false` |
+| `improvements_owner` | the domain whose coordinator brings the user each repeated problem with the coordinator skills, from `coordinator-improvements.md` in `notes_dir`. Unset, the session that adds an item's second sighting brings it, and the fleet sweep's report names the items still waiting | none |
 
 Put `notes_dir` inside a Git repo if you want the coordinator to commit
 each change to the notes.

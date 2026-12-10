@@ -56,6 +56,17 @@ class TestConfig(unittest.TestCase):
         with self.assertRaises(ValueError):
             config.load_config(p)
 
+    def test_improvements_owner_is_an_optional_nonempty_string(self):
+        self.assertIsNone(config.load_config(self.sb.root / "missing.json")["improvements_owner"])
+        good = self.sb.root / "owner.json"
+        good.write_text(json.dumps({"improvements_owner": "tools"}))
+        self.assertEqual(config.load_config(good)["improvements_owner"], "tools")
+        for value in ("", "  ", 5):
+            bad = self.sb.root / "bad_owner.json"
+            bad.write_text(json.dumps({"improvements_owner": value}))
+            with self.assertRaises(ValueError):
+                config.load_config(bad)
+
     def test_delegate_env_default_validation_and_wrapping(self):
         loaded = config.load_config(self.sb.root / "missing.json")
         self.assertEqual(loaded["delegate_env"], {})
