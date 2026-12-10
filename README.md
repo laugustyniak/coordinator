@@ -181,7 +181,7 @@ To start a coordinator for another domain in its own tab:
 ~/.claude/skills/coordinator/scripts/coordinator_restart.py start <domain> --cwd <repo> --space <space id>
 ```
 
-The space id comes from `herdr-app ls`.
+The space id is the `herdr.space` label that `hc get <terminal>` shows for any terminal in that space.
 
 ## Scripts
 

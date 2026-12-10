@@ -32,6 +32,7 @@ import re
 import shutil
 import subprocess
 import time
+import unicodedata
 import uuid
 from pathlib import Path
 from assignments import overlay_assignments
@@ -72,7 +73,8 @@ CLAUDE = "claude"
 HC_NOT_FOUND = 3
 DELEGATE_FLAGS = [str(arg) for arg in CONFIG["delegate_claude_args"]]
 TERMINAL_NAME = re.compile(r"[a-z0-9_-]{1,32}")
-SECONDS_TO_WAIT_FOR_TAB = 15
+TAB_REQUEST_LABEL = "coordinator.tab-request"
+TAB_NAME_MAX_CHARS = 100
 SECONDS_TO_WAIT_FOR_AGENT = 60
 
 
@@ -305,15 +307,15 @@ def launch(name: str | None, cwd: str, tab_label: str, space: str, labels: dict[
     terminal's agent and the terminal keeps running when the parent's program
     ends, and ends when the agent exits. Without one, the terminal keeps a
     shell when the agent exits. The
-    terminal joins the tab with that id, or gets a new one, and the tab is
-    named tab_label. Returns the new terminal as `hc get` prints it, with
-    `running` false when no agent showed in it: `hc run` returns before
+    terminal joins the tab with that id, or gets a new one, and asks for the
+    tab to be named tab_label (tab_request). Returns the new terminal as
+    `hc get` prints it, with `running` false when no agent showed in it: `hc run` returns before
     the agent starts, and the terminal ends at once when it cannot.
     """
     if name is not None and not TERMINAL_NAME.fullmatch(name):
         raise CheckError(f"{name!r} is not a terminal name: 1 to 32 of a-z, 0-9, - and _")
     tab = tab or f"tb{uuid.uuid4().hex}"
-    all_labels = {"herdr.space": space, "herdr.tab": tab, **labels}
+    all_labels = {"herdr.space": space, "herdr.tab": tab, **labels, TAB_REQUEST_LABEL: tab_request(tab_label)}
     lineage = ["--parent", parent, "--outlive-parent", "--no-notify"] if parent else ["--no-parent"]
     command = ["hc", "run", "--bg", "--json", *(["--name", name] if name else []), "--cwd", cwd, *lineage]
     for key, value in all_labels.items():
@@ -324,7 +326,6 @@ def launch(name: str | None, cwd: str, tab_label: str, space: str, labels: dict[
         terminal = terminal_or_none(started["address"]) or dict(started, labels=all_labels)
     except CheckError:
         terminal = dict(started, labels=all_labels)
-    terminal["tab_named"] = name_tab(tab, tab_label)
     terminal["running"] = agent_showed_in(started["address"])
     return terminal
 
@@ -358,19 +359,15 @@ def terminal_text(address: str, lines: int = 40) -> str:
     return "\n".join(line for line in read_screen(address, lines).splitlines() if line.strip())[-1500:]
 
 
-def name_tab(tab: str, tab_label: str) -> bool:
-    """Name a Herdr app tab. The app takes about two seconds to show a tab for a new terminal."""
-    deadline = time.time() + SECONDS_TO_WAIT_FOR_TAB
-    while time.time() < deadline:
-        try:
-            renamed = subprocess.run(["herdr-app", "do", "tab.rename", json.dumps(dict(id=tab, name=tab_label))],
-                                     capture_output=True, text=True, timeout=COMMAND_TIMEOUT_SECONDS)
-        except (OSError, subprocess.TimeoutExpired):
-            return False
-        if renamed.returncode == 0:
-            return True
-        time.sleep(0.5)
-    return False
+def tab_request(tab_label: str) -> str:
+    """A new coordinator.tab-request label value: a one-time id, then the tab name.
+
+    The coordinator-agents sidebar in the Herdr app renames the terminal's tab
+    once per id, wherever the app runs. It takes 1 to 100 letters, marks,
+    digits, punctuation, symbols and spaces, so anything else becomes a space.
+    """
+    name = "".join(c if unicodedata.category(c)[0] in "LMNPS" else " " for c in tab_label)
+    return f"{uuid.uuid4().hex[:12]}:{' '.join(name.split())[:TAB_NAME_MAX_CHARS].strip()}"
 
 
 def end_terminal(address: str) -> None:

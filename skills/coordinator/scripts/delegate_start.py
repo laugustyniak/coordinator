@@ -283,9 +283,6 @@ def main() -> int:
     if args.resume:
         print(f"Nothing was sent. Send it the work with:\n"
               f"  {fleet.SCRIPTS}/delegate_cap.py --to {args.name} --send \"<what arrived>\"")
-    if not started["tab_named"] and handle["tab"]:
-        print(f"The app did not name the tab. Name it with: herdr-app do tab.rename "
-              f"'{json.dumps(dict(id=handle['tab'], name=tab_label))}'")
     return 0
 
 

@@ -2,11 +2,10 @@
 from __future__ import annotations
 
 import json
-import subprocess
 
 import config
 import fleet
-from fleet import CheckError, COMMAND_TIMEOUT_SECONDS, run
+from fleet import CheckError, run
 
 GENERIC_TAB_NAMES = frozenset({
     "zsh",
@@ -43,42 +42,20 @@ def coordinator_labels(
     return labels
 
 
-def is_tab_explicitly_named(tab: dict, terminal_app: str | None = None) -> bool:
+def is_tab_explicitly_named(tab: dict) -> bool:
     """True when a Herdr tab has a user-assigned or non-generic name."""
     raw = str(tab.get("name") or "").strip()
     if "named" in tab:
         return bool(tab["named"]) and bool(raw)
     if not raw or raw.isdigit():
         return False
-    generic = set(GENERIC_TAB_NAMES)
-    if terminal_app and terminal_app.strip():
-        generic.add(terminal_app.strip().lower())
-    return raw.lower() not in generic
+    return raw.lower() not in GENERIC_TAB_NAMES
 
 
-def _tab_for_terminal(address: str) -> tuple[dict, str | None] | None:
-    """Return `(tab_dict, terminal_app)` for `address` from `herdr-app ls`, or None."""
-    try:
-        listed = subprocess.run(
-            ["herdr-app", "ls"],
-            capture_output=True,
-            text=True,
-            timeout=COMMAND_TIMEOUT_SECONDS,
-        )
-    except (OSError, subprocess.TimeoutExpired):
-        return None
-    if listed.returncode != 0:
-        return None
-    try:
-        shown = json.loads(listed.stdout)
-    except ValueError:
-        return None
-    for space in shown.get("spaces") or []:
-        for tab in space.get("tabs") or []:
-            for term in tab.get("terminals") or []:
-                if term.get("terminal") == address:
-                    return tab, term.get("app")
-    return None
+def _shown_tab_name(labels: dict) -> str | None:
+    """The name of the Herdr app tab that shows the terminal, from its `where` label ("space / tab"), or None."""
+    where = str(labels.get("where") or "")
+    return where.split(" / ", 1)[1].strip() if " / " in where else None
 
 
 def _terminal_labels(address: str) -> dict:
@@ -108,14 +85,14 @@ def claim_terminal(
     if pin is None:
         pin = config.effective_config(domain)["herdr"]["pin_coordinator"]
     existing = _terminal_labels(address)
-    located = _tab_for_terminal(address)
+    shown_tab = _shown_tab_name(existing)
     inbox_title = label
-    if located is not None:
-        tab, terminal_app = located
-        if explicit_name or not is_tab_explicitly_named(tab, terminal_app):
-            fleet.name_tab(tab["id"], label)
+    tab_request = {}
+    if shown_tab is not None:
+        if explicit_name or not is_tab_explicitly_named({"name": shown_tab}):
+            tab_request = {fleet.TAB_REQUEST_LABEL: fleet.tab_request(label)}
         else:
-            inbox_title = str(tab.get("name") or "").strip() or label
+            inbox_title = shown_tab
     labels = coordinator_labels(
         domain,
         inbox_title,
@@ -124,6 +101,7 @@ def claim_terminal(
     )
     if existing.get("fleet.parent"):
         labels.pop("fleet.parent", None)
+    labels.update(tab_request)
     run(["hc", "label", address, *(f"{k}={v}" for k, v in labels.items())])
     print(f"{domain} coordinator: claimed {address} (title: {inbox_title})")
     return 0
