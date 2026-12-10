@@ -278,6 +278,7 @@ esac
         cwd.mkdir()
         run_log = self.sb.root / "hc_start.log"
         app_log = self.sb.root / "herdr_app.log"
+        app_log.write_text("")
         started_term = {
             "address": "t9", "name": None, "cwd": str(cwd),
             "labels": {"fleet.role": "coordinator", "fleet.domain": "demo", "inbox.session": "sess-c9", "herdr.space": "sp1", "herdr.tab": "tb1"},
