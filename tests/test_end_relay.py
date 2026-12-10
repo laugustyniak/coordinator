@@ -15,15 +15,14 @@ class TestDelegateEndRelay(unittest.TestCase):
     def tearDown(self):
         self.sb.cleanup()
 
-    def test_delegate_end_refuses_a_delegate_with_an_open_finding_until_relayed(self):
+    def end_d1(self, saved: dict, labels: dict | None = None):
         store = self.sb.root / "inbox_store.json"
-        store.write_text(json.dumps({"s:sess-d1": {"ledger": {"items": [], "findings": [
-            {"kind": "issue", "title": "Clock skips an hour", "detail": "", "id": 1, "at": 0}]}}}))
+        store.write_text(json.dumps(saved))
         self.sb.config_path.write_text(json.dumps({**json.loads(self.sb.config_path.read_text()),
                                                    "inbox_store": str(store)}))
         coord = make_terminal("t1", None, "demo", "done", role="coordinator")
         delegate = make_terminal("t2", "d1", "demo", "done")
-        delegate["labels"]["inbox.session"] = "sess-d1"
+        delegate["labels"].update({"inbox.session": "sess-d1", **(labels or {})})
         hc_script = f"""
 case "$1 $2" in
   "ls "*) echo '{{"terminals":[{{"address":"t1","agent":"claude-code","status":{{"state":"done"}}}},{{"address":"t2","agent":"claude-code","status":{{"state":"done"}}}}]}}' ;;
@@ -33,11 +32,20 @@ case "$1 $2" in
 esac
 """
         self.sb.write_stub("hc", hc_script)
-        res = self.sb.run_script(COORD_SCRIPTS / "delegate_end.py", "d1", "--now",
-                                 env_extra={"HC_TERMINAL_ID": "t1", "HOME": str(self.sb.root)})
+        return self.sb.run_script(COORD_SCRIPTS / "delegate_end.py", "d1", "--now",
+                                  env_extra={"HC_TERMINAL_ID": "t1", "HOME": str(self.sb.root)})
+
+    def test_delegate_end_refuses_a_delegate_with_an_open_finding_until_relayed(self):
+        res = self.end_d1({"s:sess-d1": {"ledger": {"items": [], "findings": [
+            {"kind": "issue", "title": "Clock skips an hour", "detail": "", "id": 1, "at": 0}]}}})
         self.assertEqual(res.returncode, 1, res.stdout + res.stderr)
         self.assertIn("finding: Clock skips an hour", res.stdout)
         self.assertIn("--relayed", res.stdout)
+
+    def test_delegate_end_refuses_a_delegate_whose_terminal_shows_findings_the_inbox_did_not_save(self):
+        res = self.end_d1({}, {"inbox.findings": "2"})
+        self.assertEqual(res.returncode, 1, res.stdout + res.stderr)
+        self.assertIn("not saved by the inbox; its terminal shows 2 findings", res.stdout)
 
     def test_delegate_end_refuses_a_delegate_whose_report_lists_findings_until_relayed(self):
         work = self.sb.root / "wt"

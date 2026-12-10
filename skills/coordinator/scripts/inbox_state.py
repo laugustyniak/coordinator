@@ -7,6 +7,7 @@ more than one exists.
 
 from __future__ import annotations
 
+import datetime as dt
 import json
 from pathlib import Path
 
@@ -46,17 +47,25 @@ def saved_inbox(store: Path | None) -> dict:
     return {key[2:]: value for key, value in json.loads(store.read_text()).items() if key.startswith("s:")}
 
 
+def saved_at(record: dict) -> dt.datetime | None:
+    """When the inbox saved a question, task or finding. None for one saved before the inbox kept the time."""
+    return dt.datetime.fromtimestamp(record["at"] / 1000, dt.timezone.utc) if record.get("at") else None
+
+
 def open_findings(saved_session: dict | None) -> list[dict]:
     """The findings a session's saved inbox holds open."""
     return list(((saved_session or {}).get("ledger") or {}).get("findings") or [])
 
 
 def inbox_items(agent: dict, store: Path | None = None) -> list[str]:
-    """What the agent's inbox holds: its saved questions, tasks and open findings, else its terminal's count of asks."""
+    """What the agent's inbox holds: its saved questions, tasks and open findings, else its terminal's counts."""
     saved = saved_inbox(store or inbox_store()).get(session_of(agent))
     if saved:
         return ([f"{item['kind']}: {item.get('ask') or item.get('title')}" for item in saved["ledger"]["items"]]
                 + [f"finding: {finding.get('title')}" for finding in open_findings(saved)])
+    shown = []
     if agent["inbox_asks"]:
-        return [f"not saved by the inbox; its terminal shows {agent['inbox_asks']} asks: {agent['inbox_status']}"]
-    return []
+        shown.append(f"not saved by the inbox; its terminal shows {agent['inbox_asks']} asks: {agent['inbox_status']}")
+    if agent.get("inbox_findings"):
+        shown.append(f"not saved by the inbox; its terminal shows {agent['inbox_findings']} findings")
+    return shown

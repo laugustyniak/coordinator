@@ -135,6 +135,7 @@ def as_agent(terminal: dict) -> dict:
         space=labels.get("herdr.space"),
         tab=labels.get("herdr.tab"),
         inbox_asks=int(labels.get("inbox.needs-you") or 0),
+        inbox_findings=int(labels.get("inbox.findings") or 0),
         inbox_status=labels.get("inbox.status") or "",
     )
 

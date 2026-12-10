@@ -120,7 +120,7 @@ def collect(args: argparse.Namespace, quick: bool = False) -> dict:
         status_line = agent["inbox_status"]
         asks = [
             dict(holder=holder, kind=item["kind"], ask=item["ask"], count=1,
-                 since=dt.datetime.fromtimestamp(item["at"] / 1000, dt.timezone.utc))
+                 since=inbox_state.saved_at(item))
             for item in (session["ledger"]["items"] if session else [])
         ] if inbox_enabled else []
         if inbox_enabled and not session and agent["inbox_asks"]:
@@ -134,7 +134,7 @@ def collect(args: argparse.Namespace, quick: bool = False) -> dict:
     def findings_of(agent: dict, holder: str) -> list[dict]:
         return [
             dict(holder=holder, title=finding.get("title") or "",
-                 since=dt.datetime.fromtimestamp(finding["at"] / 1000, dt.timezone.utc) if finding.get("at") else None)
+                 since=inbox_state.saved_at(finding))
             for finding in inbox_state.open_findings(saved_inbox.get(fleet.session_of(agent)))
         ]
 
