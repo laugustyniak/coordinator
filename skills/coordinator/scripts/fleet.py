@@ -149,7 +149,8 @@ def agent_started_from_its_shell(terminal: dict) -> bool:
 
 
 def listed_terminals() -> list[dict]:
-    listed = json.loads(run(["hc", "ls", "--json"])).get("terminals")
+    payload = json.loads(run(["hc", "ls", "--json"]))
+    listed = payload.get("terminals") if isinstance(payload, dict) else None
     if not isinstance(listed, list):
         raise CheckError("hc ls returned no terminals list")
     return listed
@@ -168,22 +169,15 @@ def terminal_or_none(address: str) -> dict | None:
     return json.loads(got.stdout)
 
 
-def read_terminals() -> list[tuple[dict, dict | None]]:
-    """Each live terminal as `hc ls` lists it, with its `hc get` output, or None when it ended between the two.
-
-    Any other failed lookup stops the read, so a live terminal is never taken for gone.
-    """
-    return [(listed, terminal_or_none(listed["address"])) for listed in listed_terminals()]
-
-
 def shared_terminals(fresh_after: float | None = None) -> list[tuple[dict, dict | None]]:
-    """read_terminals, through the snapshot every fleet script shares (terminal_snapshot.py).
+    """Each live terminal's `hc ls` entry and `hc get` output, from the shared snapshot in terminal_snapshot.py.
 
     fresh_after defaults to now, so a script sees what changed before it
     asked. A watcher passes the time of its latest `hc events` line.
     """
     fresh_after = time.time() if fresh_after is None else fresh_after
-    return terminal_snapshot.shared_read(terminal_snapshot.snapshot_path(STATE_DIR), read_terminals, fresh_after)
+    return terminal_snapshot.shared_read(terminal_snapshot.snapshot_path(STATE_DIR), listed_terminals, terminal_or_none,
+                                         fresh_after)
 
 
 def load_agents(terminals_file: str | None = None, fresh_after: float | None = None) -> list[dict]:
