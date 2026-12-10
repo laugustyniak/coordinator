@@ -77,7 +77,9 @@ Needs you: Mobile: question waits in its tab.
 Run the helper once for each reply. Before sending, run
 `scripts/reply_check.py reply <file>` on the draft, or pipe it in, and fix
 what it flags. It also checks the domain lines against the skeleton the
-helper printed. Run `reply_check.py report` on a child's message, and send the
+helper printed. Run `reply_check.py report` on a child's message as it
+arrived, with its `<hc from>` tag, or name the child with `--terminal
+<address>`: the check compares the report with the sender's inbox. Send the
 child back to `/coordinator`'s "Under a meta-coordinator" form when it fails.
 After sending, run `scripts/reply_skeleton.py --sent`. The next skeleton
 then says "nothing new." for each domain that did not change after the one
