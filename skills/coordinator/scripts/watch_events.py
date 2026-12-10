@@ -9,6 +9,8 @@ import select
 import subprocess
 import time
 
+HEARTBEAT_METHOD = "heartbeat"
+
 
 class HcEventStream:
     """Subscribe to `hc events --json` for immediate wakeups while letting callers fall back on disconnect."""
@@ -129,11 +131,12 @@ class HcEventStream:
             self.needs_reconcile = True
             return True, True
         try:
-            json.loads(text)
+            parsed = json.loads(text)
         except json.JSONDecodeError:
             return False, False
         self._maybe_reset_backoff(time.monotonic())
-        return True, True
+        is_heartbeat = isinstance(parsed, dict) and parsed.get("method") == HEARTBEAT_METHOD
+        return True, not is_heartbeat
 
     def ensure_connected(self, now: float | None = None) -> bool:
         now = time.monotonic() if now is None else now
@@ -210,15 +213,16 @@ class HcEventStream:
                 time.sleep(remaining)
             return self.consume_reconcile()
 
-        remaining = max(0.0, deadline - time.monotonic())
-        try:
-            readable, _, _ = select.select([self._fd], [], [], remaining)
-        except (OSError, ValueError):
-            self._drop_proc()
-            self.needs_reconcile = True
-            return self.consume_reconcile()
-
-        if readable:
+        while True:
+            remaining = max(0.0, deadline - time.monotonic())
+            try:
+                readable, _, _ = select.select([self._fd], [], [], remaining)
+            except (OSError, ValueError):
+                self._drop_proc()
+                self.needs_reconcile = True
+                return self.consume_reconcile()
+            if not readable:
+                break
             lines, eof = self._drain_ready()
             for line in lines:
                 valid, changed = self._handle_line(line)
@@ -232,6 +236,8 @@ class HcEventStream:
                 self._drop_proc()
                 self.needs_reconcile = True
                 return self.consume_reconcile()
+            if got_event or time.monotonic() >= deadline:
+                break
         reconcile = self.consume_reconcile()
         return got_event or reconcile
 

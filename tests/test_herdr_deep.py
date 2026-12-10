@@ -70,6 +70,34 @@ class TestHcEventStream(unittest.TestCase):
             stream.close()
         self.assertIsNone(stream._proc)
 
+    def test_heartbeat_lines_do_not_wake_but_event_lines_do(self):
+        trigger = self.sb.root / "send_event"
+        self._write_py_hc(
+            "import os, sys, time\n"
+            "if sys.argv[1:2] == ['events']:\n"
+            "    sys.stdout.write('{\"terminals\":[]}\\n')\n"
+            "    sys.stdout.flush()\n"
+            "    for seq in range(3):\n"
+            "        sys.stdout.write('{\"jsonrpc\":\"2.0\",\"method\":\"heartbeat\",\"params\":{\"seq\":%d}}\\n' % seq)\n"
+            "        sys.stdout.flush()\n"
+            "        time.sleep(0.05)\n"
+            f"    while not os.path.exists({str(trigger)!r}):\n"
+            "        time.sleep(0.01)\n"
+            "    sys.stdout.write('{\"jsonrpc\":\"2.0\",\"method\":\"event\",\"params\":{}}\\n')\n"
+            "    sys.stdout.flush()\n"
+            "    time.sleep(10)\n"
+        )
+        stream = watch_events.HcEventStream(domain="demo", backoff_base=0.05)
+        try:
+            with mock.patch.dict(os.environ, self.sb.env()):
+                self.assertTrue(stream.wait(5.0))
+                self.assertFalse(stream.wait(0.5))
+                self.assertTrue(stream.connected)
+                trigger.write_text("go")
+                self.assertTrue(stream.wait(5.0))
+        finally:
+            stream.close()
+
     def test_stream_flapping_backoff_grows_and_eof_consumes_reconcile_once(self):
         trigger = self.sb.root / "eof_now"
         self._write_py_hc(
