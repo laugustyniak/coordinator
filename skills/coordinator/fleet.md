@@ -150,8 +150,8 @@ the tab and do not send again.
   `#<number>`. Each issue prints once, five minutes or more after it was
   created. The watcher reads issues every 90 seconds and remembers
   which it has seen in its state file, so a restart does not repeat them.
-  For each one, record the question "Fix #N now or later?" in your inbox,
-  with the options "Fix now" and "Later", your recommendation and the
+  For each one, record the question "Fix #N now or later?" in your inbox
+  (without the inbox or its tools, as SKILL.md says for an ask), with the options "Fix now" and "Later", your recommendation and the
   issue's link. Issues that arrive together share one question that names
   them all. When a delegate is already fixing the issue, a line in that
   delegate's item that names the issue is enough.
@@ -213,7 +213,8 @@ the tab and do not send again.
   SKILL.md's "A delegate's question is an ask" says, and each entry under
   "Issues filed" as an `issue` line. For each entry under "Findings", and
   each finding a `settled` or `report` line counts in the delegate's inbox,
-  record a finding in your own inbox when it is in the domain or blocks it.
+  record a finding in your own inbox when it is in the domain or blocks it
+  (without the inbox or its tools, in your reply and in Later).
   Otherwise leave a note for its owner, as SKILL.md's Boundary section says.
 - Compare a settled delegate's diff with its brief's boundary. On drift,
   handle it as SKILL.md's Verify paragraph says.
