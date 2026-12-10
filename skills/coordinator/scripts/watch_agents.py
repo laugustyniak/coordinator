@@ -231,7 +231,8 @@ def agent_snapshot(names, agents, seen, clock, ended=(), saved_inbox=None, inbox
             findings = None
         elif turn_ended or "findings" not in was or report_written_with_tasks_running:
             inbox = saved_inbox()
-            findings = len(inbox_state.open_findings(inbox.get(a["session"]))) if inbox is not None else was.get("findings")
+            findings = (sum(f["count"] for f in inbox_state.findings_of(a, inbox.get(a["session"]))) if inbox is not None
+                        else was.get("findings", a.get("inbox_findings")))
         else:
             findings = was.get("findings")
         counts = was.get("report_counts") if mtime == was.get("report_mtime") and "report_counts" in was \

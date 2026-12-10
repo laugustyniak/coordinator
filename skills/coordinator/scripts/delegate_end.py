@@ -122,7 +122,7 @@ def list_idle(herd: fleet.Fleet, domain: str, now: dt.datetime) -> int:
         since = quiet_since(agent, now)
         if since is None or now - since < idle_window:
             continue
-        items = len(inbox_state.inbox_items(agent)) if inbox_enabled else 0
+        items = sum(count for count, _ in inbox_state.inbox_items(agent)) if inbox_enabled else 0
         name = agent.get("name") or agent["address"]
         report_summary = report_holds(herd, domain, agent, name)[0]
         held = [f"its inbox holds {counted(items, 'item')}"] if items else []
@@ -145,7 +145,7 @@ def refuse_unrelayed(herd: fleet.Fleet, domain: str, agent: dict, name: str, *, 
     held = []
     items = inbox_state.inbox_items(agent) if inbox_enabled else []
     if items:
-        held += [f"{name}'s inbox holds {counted(len(items), 'item')}:", *(f"  {item}" for item in items)]
+        held += [f"{name}'s inbox holds {counted(sum(count for count, _ in items), 'item')}:", *(f"  {line}" for _, line in items)]
     held += report_holds(herd, domain, agent, name)[1]
     if held:
         listed = "\n".join(held)

@@ -134,10 +134,16 @@ def as_agent(terminal: dict) -> dict:
         tab_label=(labels.get("where") or "").split(" / ", 1)[-1] if has_own_tab else "",
         space=labels.get("herdr.space"),
         tab=labels.get("herdr.tab"),
-        inbox_asks=int(labels.get("inbox.needs-you") or 0),
-        inbox_findings=int(labels.get("inbox.findings") or 0),
+        inbox_asks=label_count(labels, "inbox.needs-you"),
+        inbox_findings=label_count(labels, "inbox.findings"),
         inbox_status=labels.get("inbox.status") or "",
     )
+
+
+def label_count(labels: dict, key: str) -> int:
+    """A count label the inbox mod writes, such as "2". 0 when it is missing or not a whole number."""
+    value = str(labels.get(key) or "").strip()
+    return int(value) if value.isdigit() else 0
 
 
 def runs_an_agent(listed_terminal: dict) -> bool:

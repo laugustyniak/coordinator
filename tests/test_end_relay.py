@@ -43,9 +43,17 @@ esac
         self.assertIn("--relayed", res.stdout)
 
     def test_delegate_end_refuses_a_delegate_whose_terminal_shows_findings_the_inbox_did_not_save(self):
-        res = self.end_d1({}, {"inbox.findings": "2"})
+        res = self.end_d1({}, {"inbox.needs-you": "1", "inbox.status": "Merge it?", "inbox.findings": "2"})
         self.assertEqual(res.returncode, 1, res.stdout + res.stderr)
-        self.assertIn("not saved by the inbox; its terminal shows 2 findings", res.stdout)
+        self.assertIn("d1's inbox holds 3 items:", res.stdout)
+        self.assertIn("not saved by the inbox; its terminal shows 1 ask: Merge it?", res.stdout)
+        self.assertIn("finding: 2 findings not saved by the inbox; its terminal shows 2", res.stdout)
+        one_saved = {"version": 1, "ledger": {"items": [], "findings": [{"title": "Clock skips an hour", "id": 1, "at": 0}]}}
+        res = self.end_d1({"s:sess-d1": one_saved}, {"inbox.findings": "3"})
+        self.assertIn("d1's inbox holds 3 items:", res.stdout)
+        self.assertIn("finding: 2 findings not saved by the inbox; its terminal shows 3", res.stdout)
+        res = self.end_d1({"s:sess-d1": dict(one_saved, version=2)}, {"inbox.findings": "1"})
+        self.assertIn("finding: 1 finding not saved by the inbox; its terminal shows 1", res.stdout)
 
     def test_delegate_end_refuses_a_delegate_whose_report_lists_findings_until_relayed(self):
         work = self.sb.root / "wt"

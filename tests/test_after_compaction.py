@@ -60,7 +60,7 @@ class TestAfterCompaction(unittest.TestCase):
         self.assertTrue(lines[0].startswith("No fleet watcher runs for demo"), lines[0])
         self.assertIn("Waiting on the user (3):", lines)
         self.assertIn("coordinator  Merge it now?", res.stdout)
-        self.assertIn("coordinator  Keep the old name?", res.stdout)
+        self.assertIn("  ?  question  coordinator  Keep the old name?", lines)
         self.assertIn("[build it]  Sign in to the staging site", res.stdout)
         self.assertIn("  [build it]  working for 3h", lines)
         self.assertIn("  [review it]  done", lines)
