@@ -1,6 +1,7 @@
 """Tests for reply_check.py: a meta-coordinator's reply and a child's report up."""
 from __future__ import annotations
 
+import json
 import unittest
 
 from tests.helpers import COORD_SCRIPTS
@@ -43,13 +44,19 @@ class TestReplyCheck(ReplyFormatCase):
         both = "### Needs you\nNothing new needs you.\n1. Which first?\n" + roll_call
         self.assertIn('"Nothing new needs you." cannot come with numbered items', self.check("reply", both).stdout)
 
-    def test_a_needs_you_line_for_another_domains_question_must_not_end_in_a_question_mark(self):
+    def test_a_needs_you_line_for_another_domains_question_is_the_pointer_and_nothing_more(self):
         roll_call = "\n### All domains\n- Local Setup: waiting on you (1)\n- Web: idle\n"
         asked = self.check("reply", "### Needs you\n1. Local Setup: merge #42 now,\n   squash or merge commit?\n" + roll_call)
         self.assertEqual(asked.returncode, 1)
-        self.assertIn('is another domain\'s ask: point to it, as in "Local Setup: question waits in its inbox."', asked.stdout)
-        pointer = self.check("reply", "### Needs you\n1. Local Setup: merge question for #42 waits in its inbox.\n" + roll_call)
-        self.assertEqual(pointer.returncode, 0, pointer.stdout)
+        self.assertIn('as in "Local Setup: question waits in its tab."', asked.stdout)
+        quoted = self.check("reply", "### Needs you\n1. Local Setup: question waits in its tab (merge #42).\n" + roll_call)
+        self.assertIn("carries text about another domain's ask", quoted.stdout)
+        paraphrased = self.check("reply", "### Needs you\n1. Local Setup: merge question for #42 waits in its tab.\n" + roll_call)
+        self.assertEqual(paraphrased.returncode, 1)
+        for allowed in ("question waits in its tab.", "2 questions wait in its tab.", "blocked, read terminal t5.",
+                        "2 coordinators run this domain, t5, t6."):
+            pointer = self.check("reply", f"### Needs you\n1. Local Setup: {allowed}\n" + roll_call)
+            self.assertEqual(pointer.returncode, 0, pointer.stdout)
         own = self.check("reply", "### Needs you\n1. Which domain goes first?\n2. Release plan: ship Friday?\n" + roll_call)
         self.assertEqual(own.returncode, 0, own.stdout)
 
@@ -58,7 +65,7 @@ class TestReplyCheck(ReplyFormatCase):
         self.assertEqual(self.check("reply", reply).returncode, 0)
         named_web = self.check("reply", reply, "--domain", "web")
         self.assertEqual(named_web.returncode, 1)
-        self.assertIn("is another domain's ask", named_web.stdout)
+        self.assertIn("carries text about another domain's ask", named_web.stdout)
 
     def test_a_state_outside_the_set_or_different_from_the_roll_call_is_flagged(self):
         outside = "### Needs you\nNothing new needs you.\n\n### Web · paused\nIt stopped. Detail: a.md\n\n### All domains\n- Web: paused\n"
@@ -103,6 +110,33 @@ class TestReplyCheck(ReplyFormatCase):
         self.assertEqual(self.check("report", arrived).returncode, 0)
         wrapped_long = arrived.replace("Next: Recheck.\n", "Next: Recheck.\nAnd more.\n")
         self.assertIn("1 line beyond its three", self.check("report", wrapped_long).stdout)
+
+    def report_from_terminal(self, said: str, label: str | None, terminal_known: bool = True):
+        labels = {} if label is None else {"inbox.needs-you": label}
+        hc_get = f"echo '{json.dumps(dict(address='t5', labels=labels))}'" if terminal_known else "echo gone >&2; exit 3"
+        self.sb.write_stub("hc", hc_get)
+        report = f"Result: Levels work.\nNext: Recheck.\nNeeds the user: {said}\n"
+        draft = self.sb.root / "report.md"
+        draft.write_text(report)
+        return self.sb.run_script(COORD_SCRIPTS / "reply_check.py", "report", str(draft), env_extra={"HC_TERMINAL_ID": "t5"})
+
+    def test_a_report_must_agree_with_its_terminals_needs_you_label(self):
+        denied = self.report_from_terminal("no", "1")
+        self.assertEqual(denied.returncode, 1)
+        self.assertIn("label shows 1", denied.stdout)
+        claimed = self.report_from_terminal("yes, merge #42?", "0")
+        self.assertEqual(claimed.returncode, 1)
+        self.assertIn("label shows 0", claimed.stdout)
+        self.assertEqual(self.report_from_terminal("no", "0").returncode, 0)
+        self.assertEqual(self.report_from_terminal("yes, merge #42?", "2").returncode, 0)
+
+    def test_a_label_or_terminal_that_cannot_be_read_is_noted_and_does_not_fail_the_report(self):
+        no_label = self.report_from_terminal("no", None)
+        self.assertEqual(no_label.returncode, 0, no_label.stdout)
+        self.assertIn("has no inbox.needs-you label", no_label.stdout)
+        no_terminal = self.report_from_terminal("no", None, terminal_known=False)
+        self.assertEqual(no_terminal.returncode, 0, no_terminal.stdout)
+        self.assertIn("was not compared", no_terminal.stdout)
 
     def test_a_missing_file_exits_2(self):
         missing = self.sb.run_script(COORD_SCRIPTS / "reply_check.py", "reply", str(self.sb.root / "none.md"))

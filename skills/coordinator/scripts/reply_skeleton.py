@@ -16,8 +16,8 @@ the snapshot --sent recorded for it. Before any --sent, every domain changed.
 The records are in <state_dir>/reply-stamp.json, under one lock.
 
 A question the meta-coordinator owns keeps its text, and may end in "?". A
-child's question is a pointer ending in a period, so the user answers it once,
-in the child's own inbox.
+child's question is a pointer with no ask text, "<domain>: question waits in
+its tab.", so the user answers it once, in the child's own tab.
 
 Write only the sentences in each block, then run reply_check.py reply on the
 draft. The Reply section of the meta-coordinator skill says what each block
@@ -119,6 +119,10 @@ def asks_of(agent: dict, saved_inbox: dict) -> list[str]:
     return [shortened(" ".join(text.split())) for text in texts]
 
 
+def pointer_to_asks(count: int) -> str:
+    return "question waits in its tab." if count == 1 else f"{count} questions wait in its tab."
+
+
 def display_name(coordinators: list[dict], domain: str) -> str:
     """The name the user sees for the domain in Herdr's sidebar: its coordinator's tab name, else the title
     the claim step recorded, else the domain. A generic tab name, such as a shell's, does not count."""
@@ -211,7 +215,8 @@ def collect(args: argparse.Namespace) -> dict:
             needs_you.append(f"{names[domain]}: {len(own)} coordinators run this domain, {', '.join(a['address'] for a in own)}.")
         needs_you += [f"{names[domain]}: blocked, read terminal {agent['address']}."
                       for agent in agents if agent["status"] in NEEDS_A_LOOK]
-        needs_you += [f"{names[domain]}: question waits in its inbox ({ask.replace('?', '').rstrip('. ')})." for ask in asks]
+        if asks:
+            needs_you.append(f"{names[domain]}: {pointer_to_asks(len(asks))}")
         since = [agent["status_since"].timestamp() for agent in agents if agent.get("status_since")]
         children.append(dict(domain=domain, name=names[domain], state=state_of(agents, len(asks), own),
                              changed_at=max(since, default=0)))

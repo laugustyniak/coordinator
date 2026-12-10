@@ -54,7 +54,7 @@ the helper does: by the tab name the user sees in Herdr's sidebar.
 
 ```
 ### Needs you
-1. <domain>: <pointer to its question, ending in a period>
+1. <domain>: question waits in its tab.
 
 ### <Domain> · <state>
 <Result.> <What is untested, or what is next.> Detail: <durable path or link>
@@ -65,10 +65,10 @@ the helper does: by the tab name the user sees in Herdr's sidebar.
 
 - Needs you comes first and is numbered, one line for each open ask.
   When none is open it reads "Nothing new needs you."
-- A child's question is a pointer, as in "Local Setup: merge question for
-  #42 waits in its inbox." Only a question you own ends in "?". The inbox
-  records a question it sees in your reply, so one that ends in "?" would
-  be answered twice.
+- A child's question is the helper's pointer, "Local Setup: question waits
+  in its tab.", with no ask text. Only a question you own ends in "?". The
+  inbox records a question it sees in your reply, so a child's ask in your
+  words would be answered twice.
 - A block covers one domain that changed since your last reply, in the
   helper's order. It has at most three sentences: the result, what is
   untested or next, and `Detail:` with a path that outlives the session,

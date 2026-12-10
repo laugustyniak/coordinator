@@ -17,9 +17,10 @@ needs-you line followed by one paragraph about a single domain.
   ### All domains               one "- <domain>: <state>" line per domain, last
 
 A domain is named as the user sees it in Herdr's sidebar, such as "Local Setup",
-the same in every line. A line under Needs you that names a child domain ("<name>: ...") is a
-pointer to that domain's own ask and ends in a period, never "?". Only a
-question the meta-coordinator owns ends in "?". The check knows the domains
+the same in every line. A line under Needs you that names a child domain ("<name>: ...") is the
+pointer reply_skeleton.py printed, "<name>: question waits in its tab.", with
+no ask text, or one of its other lines for that domain (blocked, or two
+coordinators). Only a question the meta-coordinator owns ends in "?". The check knows the domains
 from the All domains lines, and from --domain for the one-paragraph form.
 
 A state is working, waiting on you (n), blocked, done or idle. A domain
@@ -31,7 +32,11 @@ When reply_skeleton.py printed a skeleton from this terminal (HC_TERMINAL_ID),
 All domains must list the same domains in the same order, each in the state
 the skeleton gave. Without such a skeleton, this part is skipped.
 
-A report up has three lines and nothing else. It may open with
+A report up has three lines and nothing else. When HC_TERMINAL_ID names the
+sending terminal, "Needs the user" must agree with that terminal's
+inbox.needs-you label (read with `hc get`): "no" fails when the label is above
+0, and "yes" fails when it is 0. A label or terminal that cannot be read is
+noted and does not fail the report. It may open with
 "From <domain>, <time>: " and arrive inside <hc from="..."> tags, which are
 dropped.
 
@@ -50,6 +55,7 @@ import argparse
 import json
 import os
 import re
+import subprocess
 import sys
 from pathlib import Path
 
@@ -61,6 +67,7 @@ NOTHING_NEEDS_YOU = "Nothing new needs you."
 PLACEHOLDER = "<write this block: result, untested or next, Detail: path>"
 STAMP_FILENAME = "reply-stamp.json"
 PARAGRAPH = "paragraph"
+NEEDS_YOU_LABEL = "inbox.needs-you"
 
 STATE = r"(?:working|waiting on you(?: \(\d+\))?|blocked|done|idle)"
 HEADING = re.compile(r"^###\s+(.*?)\s*$", re.MULTILINE)
@@ -74,6 +81,11 @@ NOT_AN_ABBREVIATION = r"(?<!\be\.g\.)(?<!\bi\.e\.)(?<!\bvs\.)(?<!\betc\.)"
 SENTENCE_END = re.compile(NOT_AN_ABBREVIATION + r"(?<=[.!?])[\"')\]]*\s+(?=\S)")
 HC_TAG = re.compile(r"</?hc\b[^>]*>")
 REPORT_LABELS = ("Result", "Next", "Needs the user")
+DOMAIN_LINE_REST = (
+    re.compile(r"(?:question waits|\d+ questions wait) in its tab\."),
+    re.compile(r"blocked, read terminal \S+\."),
+    re.compile(r"\d+ coordinators run this domain, .+\."),
+)
 NEEDS_THE_USER_VALUE = re.compile(r"^(?:no|yes[,:]\s*\S.*)$", re.IGNORECASE)
 
 
@@ -101,9 +113,10 @@ def needs_you_problems(body: str, domains: set[str]) -> list[str]:
         return [f'"{NEEDS_YOU_HEADING}" holds neither numbered items nor "{NOTHING_NEEDS_YOU}"']
     problems = [] if numbers == list(range(1, len(numbers) + 1)) else [f'"{NEEDS_YOU_HEADING}" items are not numbered 1, 2, 3 in order']
     for item in (" ".join(part.split()) for part in re.split(r"(?m)^(?=\d+\. )", body) if part.strip()):
-        named = NUMBERED_ITEM.sub("", item, count=1).partition(":")[0]
-        if item.endswith("?") and plain(named) in domains:
-            problems.append(f'"{item[:70]}" ends in "?" but is another domain\'s ask: point to it, as in "{named}: question waits in its inbox."')
+        named, _, rest = NUMBERED_ITEM.sub("", item, count=1).partition(":")
+        is_pointer = any(form.fullmatch(rest.strip()) for form in DOMAIN_LINE_REST)
+        if plain(named) in domains and not is_pointer:
+            problems.append(f'"{item[:70]}" carries text about another domain\'s ask: point to it with no ask text, as in "{named}: question waits in its tab."')
     return problems
 
 
@@ -222,6 +235,32 @@ def check_reply(text: str, domains: set[str] = frozenset(), expected: list[tuple
     return problems + (check_skeleton(text, headings, domains, expected) if headings else check_paragraph(text, domains))
 
 
+def needs_you_label() -> tuple[int | None, str | None]:
+    """The count in the sending terminal's inbox.needs-you label, or None with the reason it could not be read."""
+    terminal = os.environ.get("HC_TERMINAL_ID")
+    if not terminal:
+        return None, "HC_TERMINAL_ID is unset, so the sending terminal is unknown"
+    try:
+        got = subprocess.run(["hc", "get", terminal, "--json"], capture_output=True, text=True, timeout=30)
+        if got.returncode != 0:
+            return None, f"hc get {terminal} failed: {(got.stderr or got.stdout).strip()[:120]}"
+        labels = json.loads(got.stdout).get("labels") or {}
+        return int(labels[NEEDS_YOU_LABEL]), None
+    except KeyError:
+        return None, f"terminal {terminal} has no {NEEDS_YOU_LABEL} label"
+    except (OSError, subprocess.TimeoutExpired, ValueError, AttributeError) as error:
+        return None, f"terminal {terminal}'s {NEEDS_YOU_LABEL} label could not be read: {error}"
+
+
+def label_problems(needs: str, count: int) -> list[str]:
+    says_yes = needs.lower().startswith("yes")
+    if not says_yes and count > 0:
+        return [f'"Needs the user: no" but this terminal\'s {NEEDS_YOU_LABEL} label shows {count}: its inbox holds something for the user']
+    if says_yes and count == 0:
+        return [f'"Needs the user: yes" but this terminal\'s {NEEDS_YOU_LABEL} label shows 0: its inbox holds nothing for the user']
+    return []
+
+
 def check_report(text: str) -> list[str]:
     lines = [line.strip() for line in HC_TAG.sub("", text).splitlines() if line.strip()]
     if not lines:
@@ -245,6 +284,12 @@ def check_report(text: str) -> list[str]:
     needs = found.get("Needs the user")
     if needs and not NEEDS_THE_USER_VALUE.match(needs):
         problems.append('"Needs the user:" must say "no", or "yes," and then the ask')
+    elif needs:
+        count, unreadable = needs_you_label()
+        if count is None:
+            print(f"reply_check: note: \"Needs the user\" was not compared with the {NEEDS_YOU_LABEL} label: {unreadable}")
+        else:
+            problems += label_problems(needs, count)
     if extra:
         problems.append(f"the report has {len(extra)} line{'s' if len(extra) != 1 else ''} beyond its three: {extra[0][:60]}")
     return problems

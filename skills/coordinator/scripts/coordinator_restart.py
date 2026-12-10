@@ -54,7 +54,7 @@ import fleet  # noqa: E402
 import inbox_state  # noqa: E402
 from fleet import CheckError, run  # noqa: E402
 from regroup import regroup_delegates  # noqa: E402
-from restart_screen import READY, ends_with_ready, last_reply_text, prompt_box_content  # noqa: E402
+from restart_screen import READY, ends_with_ready, last_reply_text, prompt_box_content, shows_trust_screen, trust_screen_message  # noqa: E402
 
 EXIT_COMMAND = "/exit"
 SHELLS = {"zsh", "bash", "fish", "sh"}
@@ -201,7 +201,7 @@ def start_in(address: str, domain: str, cwd: str, label: str, parent: str | None
         send_bare_text(address, f"cd {shlex.quote(cwd)} && {shlex.join(program)}")
         if herdr_cfg["split_inbox"]:
             open_inbox_panel(address, split_inbox=herdr_cfg["split_inbox"], inbox_mode=effective["inbox"])
-        report_started(address, domain, cwd=cwd)
+        report_started(address, domain, cwd=cwd, tab=label)
         return
     if not labels.get("herdr.space"):
         raise CheckError(f"terminal {address} ended and has no herdr.space label, so the new session has no space to open in")
@@ -214,7 +214,7 @@ def start_in(address: str, domain: str, cwd: str, label: str, parent: str | None
     run(["hc", "rm", address])
     if herdr_cfg["split_inbox"]:
         open_inbox_panel(started["address"], split_inbox=herdr_cfg["split_inbox"], inbox_mode=effective["inbox"])
-    report_started(started["address"], domain, cwd=cwd)
+    report_started(started["address"], domain, cwd=cwd, tab=label)
 
 
 def open_inbox_panel(address: str, *, split_inbox: bool | None = None, inbox_mode: str | None = None) -> None:
@@ -244,13 +244,16 @@ def open_inbox_panel(address: str, *, split_inbox: bool | None = None, inbox_mod
         print(f"The inbox panel was not opened beside terminal {address}: {error}. Typing /inbox in the session opens it.")
 
 
-def report_started(address: str, domain: str, cwd: str | None = None) -> None:
+def report_started(address: str, domain: str, cwd: str | None = None, tab: str | None = None) -> None:
     deadline = time.time() + SECONDS_TO_WAIT_FOR_START
     agent = None
     while time.time() < deadline:
         agent = agent_in(address)
         if agent and fleet.session_of(agent) and agent["status"]:
             break
+        screen = subprocess.run(["hc", "read", address], capture_output=True, text=True).stdout
+        if shows_trust_screen(screen):
+            raise CheckError(trust_screen_message(address, tab))
         time.sleep(POLL_SECONDS)
     if not agent or not fleet.session_of(agent):
         raise CheckError(f"no Claude Code session showed in terminal {address} within {SECONDS_TO_WAIT_FOR_START} "
@@ -350,7 +353,7 @@ def main() -> int:
             )
             if herdr_cfg["split_inbox"]:
                 open_inbox_panel(terminal["address"], split_inbox=herdr_cfg["split_inbox"], inbox_mode=effective["inbox"])
-            report_started(terminal["address"], domain, cwd=cwd)
+            report_started(terminal["address"], domain, cwd=cwd, tab=label)
             return 0
 
         replacing = args.command == "restart" and bool(args.terminal)

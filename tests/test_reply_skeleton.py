@@ -30,7 +30,7 @@ class TestSkeleton(ReplyFormatCase):
         self.assertEqual(shown.returncode, 0, shown.stdout + shown.stderr)
         self.assertEqual(shown.stdout.splitlines(), [
             "### Needs you",
-            "1. alpha: question waits in its inbox (Add a review sample to the rerun).",
+            "1. alpha: question waits in its tab.",
             "",
             "### beta · working",
             PLACEHOLDER,
@@ -50,7 +50,7 @@ class TestSkeleton(ReplyFormatCase):
         self.set_asks(**{"sess-meta": ["Which domain goes first?"], "sess-alpha": ["Merge #42?"]})
         needs_you = self.skeleton().stdout.split("\n\n")[0].splitlines()
         self.assertEqual(needs_you, ["### Needs you", "1. Which domain goes first?",
-                                     "2. alpha: question waits in its inbox (Merge #42)."])
+                                     "2. alpha: question waits in its tab."])
 
     def test_says_nothing_new_needs_you_and_lists_a_blocked_child_as_needing_the_user(self):
         self.set_terminals(coordinator("t1", "alpha", "done", parent="t0"))
@@ -181,22 +181,21 @@ class TestSkeleton(ReplyFormatCase):
                                named(coordinator("t2", "beta", "idle", parent="t0"), tab="Local Setup"))
         self.assertEqual(lines, ["- Local Setup: idle", "- alpha: idle"])
 
-    def test_a_long_ask_is_cut_at_a_word_boundary_and_ends_with_an_ellipsis(self):
-        long_ask = "Switch the m2 backup job to the nightly schedule, which takes about 4 hours, and three people must agree on the window first?"
+    def test_a_child_with_several_asks_gets_one_pointer_with_the_count_and_no_ask_text(self):
         self.set_terminals(coordinator("t1", "alpha", "idle", parent="t0", session="sess-a"))
-        self.set_asks(**{"sess-a": [long_ask, "Merge #42?"]})
-        pointers = self.skeleton().stdout.split("\n\n")[0].splitlines()
-        self.assertEqual(pointers[1], "1. alpha: question waits in its inbox (Switch the m2 backup job to the nightly schedule, which takes about 4 hours, and three people must…).")
-        self.assertEqual(pointers[2], "2. alpha: question waits in its inbox (Merge #42).")
+        self.set_asks(**{"sess-a": ["Switch the backup job to nightly?", "Merge #42?"]})
+        needs_you = self.skeleton().stdout.split("\n\n")[0]
+        self.assertEqual(needs_you, "### Needs you\n1. alpha: 2 questions wait in its tab.")
 
     def test_a_childs_ask_names_the_sidebar_name_and_the_check_reads_it(self):
         self.set_terminals(named(coordinator("t1", "alpha", "idle", parent="t0", session="sess-a"), tab="PDK Priority"))
         self.set_asks(**{"sess-a": ["Rerun on 12-22?"]})
         skeleton = self.skeleton().stdout
-        self.assertIn("1. PDK Priority: question waits in its inbox (Rerun on 12-22).", skeleton)
-        asked = skeleton.replace("question waits in its inbox (Rerun on 12-22).", "rerun on 12-22?")
+        self.assertIn("1. PDK Priority: question waits in its tab.", skeleton)
+        self.assertNotIn("12-22", skeleton)
+        asked = skeleton.replace("question waits in its tab.", "rerun on 12-22?")
         flagged = self.check("reply", self.written(asked))
-        self.assertIn('"1. PDK Priority: rerun on 12-22?" ends in "?"', flagged.stdout)
+        self.assertIn('"1. PDK Priority: rerun on 12-22?" carries text', flagged.stdout)
 
     def test_the_skeleton_passes_the_check_once_its_blocks_are_written(self):
         self.set_terminals(coordinator("t1", "alpha", "done", parent="t0"), coordinator("t2", "beta", "idle", parent="t0"))

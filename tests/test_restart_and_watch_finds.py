@@ -169,6 +169,30 @@ class TestRepliedReadyAndPromptBox(unittest.TestCase):
             self.assertEqual(fake_run.call_count, 1)
 
 
+class TestTrustScreenAfterStart(unittest.TestCase):
+    TRUST_SCREEN = (" Accessing workspace:\n\n /Users/someone\n\n Quick safety check: Is this a project you created or "
+                    "one you trust?\n\n ❯ 1. Yes, I trust this folder\n   2. No, exit\n")
+
+    def start_waiting_on(self, screen: str):
+        with mock.patch.object(coordinator_restart, "agent_in", return_value=None), \
+                mock.patch.object(coordinator_restart.subprocess, "run", return_value=mock.Mock(stdout=screen)) as fake_run, \
+                mock.patch.object(coordinator_restart, "SECONDS_TO_WAIT_FOR_START", 0.05), \
+                mock.patch.object(coordinator_restart, "POLL_SECONDS", 0.01):
+            with self.assertRaises(coordinator_restart.CheckError) as raised:
+                coordinator_restart.report_started("t26", "web", cwd="/home/me", tab="Web App")
+        return raised.exception, fake_run
+
+    def test_the_trust_screen_is_reported_with_its_tab_and_never_answered(self):
+        error, fake_run = self.start_waiting_on(self.TRUST_SCREEN)
+        self.assertIn("terminal t26 (tab Web App) waits on Claude Code's trust-folder screen", str(error))
+        self.assertIn("Nothing was typed", str(error))
+        self.assertEqual([call.args[0][:2] for call in fake_run.call_args_list], [["hc", "read"]])
+
+    def test_a_screen_without_the_trust_prompt_still_times_out_with_the_read_hint(self):
+        error, _ = self.start_waiting_on("starting up\n")
+        self.assertIn("no Claude Code session showed in terminal t26", str(error))
+
+
 class TestWatchIssuesViewerInQuery(unittest.TestCase):
     def test_open_since_uses_graphql_viewer_handles_ghost_and_fails_closed_without_viewer(self):
         commands: list[tuple[str, ...]] = []
