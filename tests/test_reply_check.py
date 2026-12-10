@@ -122,14 +122,15 @@ class TestReplyCheck(ReplyFormatCase):
             self.stub_terminals()
         return self.report(said)
 
-    def test_a_report_must_agree_with_its_terminals_needs_you_label(self):
+    def test_a_report_saying_no_fails_when_its_terminal_holds_an_ask(self):
         denied = self.report_from_terminal("no", "1")
         self.assertEqual(denied.returncode, 1)
         self.assertIn("label shows 1", denied.stdout)
-        claimed = self.report_from_terminal("yes, merge #42?", "0")
-        self.assertEqual(claimed.returncode, 1)
-        self.assertIn("label shows 0", claimed.stdout)
         self.assertEqual(self.report_from_terminal("no", "0").returncode, 0)
+        self.assertEqual(self.report_from_terminal("yes, merge #42?", "0").returncode, 0)
+        sent_up = self.report_from_terminal("yes, merge #42?", None)
+        self.assertEqual(sent_up.returncode, 0, sent_up.stdout)
+        self.assertNotIn("was not compared", sent_up.stdout)
         self.assertEqual(self.report_from_terminal("yes, merge #42?", "2").returncode, 0)
 
     def test_a_label_or_terminal_that_cannot_be_read_is_noted_and_does_not_fail_the_report(self):
