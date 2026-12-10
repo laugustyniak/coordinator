@@ -29,14 +29,14 @@ class TestAfterCompaction(unittest.TestCase):
 
     def delegate(self, address: str, task: str, state: str = "working", status_ms: int | None = None) -> dict:
         terminal = make_terminal(address, task, "demo", state)
-        terminal["labels"]["fleet.session"] = f"sess-{address}"
+        terminal["labels"]["inbox.session"] = f"sess-{address}"
         if status_ms is not None:
             terminal["status_ms"] = status_ms
         return terminal
 
     def coordinator(self) -> dict:
         terminal = make_terminal("t1", None, "demo", "working", role="coordinator")
-        terminal["labels"]["fleet.session"] = "sess-t1"
+        terminal["labels"]["inbox.session"] = "sess-t1"
         return terminal
 
     def run_mode(self, *args: str, terminal: str | None = "t1") -> subprocess.CompletedProcess:

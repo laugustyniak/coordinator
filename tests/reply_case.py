@@ -16,7 +16,7 @@ def coordinator(address: str, domain: str, status: str, parent: str | None = Non
     if parent:
         terminal["labels"]["fleet.parent"] = parent
     if session:
-        terminal["labels"]["fleet.session"] = session
+        terminal["labels"]["inbox.session"] = session
     return terminal
 
 

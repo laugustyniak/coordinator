@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { onlyWaiting } from "../herdr/mods/coordinator-agents/waiting.js";
 import { buildJumpRowElement, buildJumpRows, buildTree, effectiveParent, subRowName } from "../herdr/mods/coordinator-agents/grouping.js";
 
 const needsUser = (status, labels) =>
@@ -275,4 +276,19 @@ test("subRowName reads a name instead of the program for child rows", () => {
   assert.equal(name({ address: "t-gen", labels: { where: "work / PDK Arc" } }), "PDK Arc");
   assert.equal(name({ address: "t-gen", name: "zsh", labels: { "inbox.title": "7" } }), "Claude Code");
   assert.equal(name({ address: "t-raw" }), "Claude Code");
+});
+
+test("onlyWaiting accepts every wording of the still-running message that background_tasks.py accepts", () => {
+  const waiter = (msg, ids) => ({
+    report: { msg },
+    records: Object.fromEntries(ids.map((id) => [id, { state: "working" }])),
+    labels: Object.fromEntries(ids.map((id) => ["fleet.waiting." + id, "fleet_watch.py"])),
+  });
+  assert.equal(onlyWaiting(waiter("1 shell still running", ["a"])), true);
+  assert.equal(onlyWaiting(waiter("1 background shell still running", ["a"])), true);
+  assert.equal(onlyWaiting(waiter("2 shells still running", ["a", "b"])), true);
+  assert.equal(onlyWaiting(waiter("1 shell, 1 monitor still running", ["a", "b"])), true);
+  assert.equal(onlyWaiting(waiter("1 shell and 2 subagents still running", ["a", "b", "c"])), true);
+  assert.equal(onlyWaiting(waiter("thinking", ["a"])), false);
+  assert.equal(onlyWaiting({ ...waiter("1 shell, 1 monitor still running", ["a", "b"]), labels: { "fleet.waiting.a": "fleet_watch.py" } }), false);
 });

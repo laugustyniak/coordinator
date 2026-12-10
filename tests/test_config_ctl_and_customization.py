@@ -280,7 +280,7 @@ esac
         app_log = self.sb.root / "herdr_app.log"
         started_term = {
             "address": "t9", "name": None, "cwd": str(cwd),
-            "labels": {"fleet.role": "coordinator", "fleet.domain": "demo", "fleet.session": "sess-c9", "herdr.space": "sp1", "herdr.tab": "tb1"},
+            "labels": {"fleet.role": "coordinator", "fleet.domain": "demo", "inbox.session": "sess-c9", "herdr.space": "sp1", "herdr.tab": "tb1"},
             "status": {"state": "idle", "app": "claude-code"}, "foreground": {"pid": 3001, "argv": ["claude"]}, "turn": 1,
         }
         self.sb.write_stub("hc", f"""

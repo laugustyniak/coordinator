@@ -6,6 +6,7 @@ import time
 import backlog
 import config
 import fleet
+from background_tasks import is_working
 
 LATER_REVIEW_EVERY_SECONDS = 7 * 24 * 3600
 
@@ -41,7 +42,7 @@ def rule_lines(domain, later_reviewed=None):
     quiet = 0
     for member in herd.members_of(domain) if domain not in keep_running else []:
         agent = member["agent"]
-        if agent["status"] in ("working", "blocked"):
+        if agent["status"] == "blocked" or is_working(agent):
             continue
         responded = fleet.last_response(fleet.session_of(agent), now)
         if responded and now - responded >= idle_window:

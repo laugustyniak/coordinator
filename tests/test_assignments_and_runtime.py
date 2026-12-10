@@ -106,7 +106,7 @@ class TestAssignmentsAndRuntime(unittest.TestCase):
         }, state_dir=self.sb.state_dir)
         unlabelled = make_terminal("t2", "d1", "stale-domain", "done")
         unlabelled["labels"].pop("fleet.domain", None)
-        unlabelled["labels"]["fleet.session"] = "sess-watch-1"
+        unlabelled["labels"]["inbox.session"] = "sess-watch-1"
         self.sb.write_stub("hc", f"""
 case "$1" in
   ls) echo '{{"terminals":[{{"address":"t2","agent":"claude-code","status":{{"state":"done"}}}}]}}' ;;

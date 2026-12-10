@@ -46,7 +46,7 @@ class TestDelegateCap(unittest.TestCase):
         (self.sb.backlog_dir / "demo-backlog.md").unlink()
         self.sb.write_notes("demo", "# demo\n\n## Boundary\nOwns.\n\n## Open\n",
                             "## Later\n\n- Parked by mistake with its handle, session abcd1234.\n\n## Done\n")
-        unlabelled = dict(make_terminal("t5", "d9", "demo", "working"), labels={"fleet.session": "abcd1234-0000"},
+        unlabelled = dict(make_terminal("t5", "d9", "demo", "working"), labels={"inbox.session": "abcd1234-0000"},
                           foreground={"argv": ["claude"]})
         tf = self.sb.root / "terms.json"
         tf.write_text(json.dumps([make_terminal("t1", None, "demo", "done", role="coordinator"), unlabelled]))
@@ -179,7 +179,7 @@ esac
     def test_delegate_end_ends_a_delegate_with_leftover_tasks_but_refuses_one_mid_turn(self):
         coord = make_terminal("t1", None, "demo", "done", role="coordinator")
         delegate = make_terminal("t2", "d1", "demo", "working")
-        delegate["labels"]["fleet.session"] = "sess-d1"
+        delegate["labels"]["inbox.session"] = "sess-d1"
         delegate["status"]["msg"] = "1 shell still running"
         delegate["records"] = {"b1": {"state": "working", "title": "npm run dev"}}
         mid_turn = dict(delegate, status={"state": "working", "app": "claude-code", "msg": "Running the tests"})
@@ -244,7 +244,7 @@ esac
         coord = make_terminal("t1", None, "demo", "done", role="coordinator")
         delegate = make_terminal("t2", "d1", "demo", "done")
         delegate["cwd"] = str(work)
-        delegate["labels"].update({"fleet.session": "sess-zero", "fleet.model": "sonnet", "fleet.effort": "low", "herdr.tab": "tab1", "where": "sp1 / demo [task one]"})
+        delegate["labels"].update({"inbox.session": "sess-zero", "fleet.model": "sonnet", "fleet.effort": "low", "herdr.tab": "tab1", "where": "sp1 / demo [task one]"})
         resumed = make_terminal("t3", "d1", "demo", "working")
         hc_script = f"""
 case "$1" in
