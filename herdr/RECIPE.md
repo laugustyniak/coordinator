@@ -84,13 +84,14 @@ The status sits at the right end of each row.
 Sub-agents sit under their parent, one 26px row each, indented 39px.
 
 - Tree lines run down the left, 1.5px wide in `input`, with rounded corners.
-- Each row shows the program's 14px icon (in one color when tinted, otherwise as its picture), the name in 13.5px text, the inbox counts, and the status.
+- Each row shows the program's 14px icon, the name in 13.5px text, the inbox counts, and the status.
+- A delegate's icon is drawn in one color, the same as its name, when the icon is an SVG. A coordinator's icon keeps its picture. A coordinator is a terminal labeled `fleet.role=coordinator`, or one with sub-agents of its own.
 - A blocked sub-agent shows a steady 7px `blocked` dot, never "Needs you" or "!". Its questions go to its coordinator; the parent takes its Priority rank. After a restart, `fleet.parent` and `fleet.domain` regroup live delegates under the new coordinator.
 - The sub-agent on screen is drawn in `foreground` on the `raised` background. The others are `muted`.
 
 Tabs with no agent in them, such as a shell, have no agent row. They show in two places.
 
-- Under a pinned agent, after its sub-agents, a 26px row reads "n tabs" with a 14px chevron, folded at first. Opened, it lists that space's tabs one level deeper, each with its program's 14px icon, or a terminal icon for a shell, and its name in `muted`. A space with several pinned agents shows its tabs under the first.
+- Under a pinned agent, after its sub-agents, a 26px row reads "n tabs" with a 14px chevron, folded at first. Opened, it lists that space's tabs one level deeper, each with its program's 14px icon in one color, or a terminal icon for a shell, and its name in `muted`. A space with several pinned agents shows its tabs under the first.
 - Tabs of a space with no pinned agent go in one "Other tabs" group at the bottom, folded at first. Each row is 32px and shows its space's name at the right in 9.5px `dim` text.
 - A tab's name is the tab's name if someone named it, otherwise its program and folder, such as "zsh · Code". Two tabs in one space that read the same get " #" and their position added.
 
@@ -110,7 +111,7 @@ Cmd-K opens a popup near the top of the window. It is 560px wide and at most 80%
 
 - It has the `popover` background and 18px padding. At the top is "Go to an agent" in 15px semibold, with an "Esc" key label at the right in 11px `dim`.
 - Under it is a 36px search field with 9px corners and a 1px `accent` border on `background`. It has a 15px search icon and the placeholder "Go to an agent…".
-- Rows are 30px with 8px corners, showing tile, name, inbox counts, remote machine and status. Blocked or searched children show indented under their parent and focus or peek on select.
+- Rows are 30px with 8px corners, showing tile, name, inbox counts, remote machine and status. Blocked or searched children show indented under their parent, with the program's 13px icon drawn as on sub-agent rows, and focus or peek on select.
 - The selected row has the `hover` background. The agent on screen has `selected` when it isn't the selected row.
 - The list is at most 360px tall and scrolls past that.
 - With nothing to show, it says "No agent matches." or "No agents yet."
