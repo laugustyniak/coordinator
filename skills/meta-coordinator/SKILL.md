@@ -47,51 +47,41 @@ Reuse the script directory beside `/coordinator` (`../coordinator/scripts/`, or
 
 ## Reply
 
-Every reply has a fixed shape, so the user finds a domain by where it sits.
-`scripts/reply_skeleton.py` prints the order, each child's state and what
-changed since your last reply. Write only the sentences. Name each domain as
-the helper does: by the tab name the user sees in Herdr's sidebar.
+Every reply has one line for each child domain, so the user finds a domain
+by where it sits. `scripts/reply_skeleton.py` prints the lines in order, each
+child's state, and "nothing new." on a child that has not changed since your
+last reply. Replace each placeholder with the news. Name each domain as the
+helper does: by the tab name the user sees in Herdr's sidebar.
 
 ```
-### Needs you
-1. <domain>: question waits in its tab.
-
-### <Domain> · <state>
-<Result.> <What is untested, or what is next.> Detail: <durable path or link>
-
-### All domains
-- <domain>: <state>
+- Web App, done: the checkout page ships. The cap is untested.
+- Mobile, working: rebuilding the login screen.
+- Docs, idle: nothing new.
+Needs you: Mobile: question waits in its tab.
 ```
 
-- Needs you comes first and is numbered, one line for each open ask.
-  When none is open it reads "Nothing new needs you."
-- A child's question is the helper's pointer, "Local Setup: question waits
-  in its tab.", with no ask text. Only a question you own ends in "?". The
-  inbox records a question it sees in your reply, so a child's ask in your
-  words would be answered twice.
-- A block covers one domain that changed since your last reply, in the
-  helper's order. It has at most three sentences: the result, what is
-  untested or next, and `Detail:` with a path that outlives the session,
-  such as `<repo>/.scratch/<file>`, or a link.
-- All domains ends the reply. It lists every child, in the helper's
-  order, one `name: state` line each. A state is working, waiting on you
-  (n), blocked, done or idle. A child with no live coordinator is idle.
-- One child's report, mid-turn, gets the needs-you line, then one paragraph
-  that opens "<Domain> is <state>." and has at most three sentences with
-  that one, including `Detail:`. Send the full skeleton when the user asks
-  for status or two or more domains changed.
+- A domain line is `- <Domain>, <state>: <news>`. The news is one or two
+  short sentences, or at most three. Each domain appears once, in the
+  helper's order. A state is working, waiting on you (n), blocked, done or
+  idle. A child with no live coordinator is idle.
+- The reply has no Markdown headings and no `Detail:` path. Give a path only
+  when the user asks for one.
+- A `Needs you:` line comes last, one for each open ask, and only when
+  something waits. A child's question is the helper's pointer, "Mobile:
+  question waits in its tab.", with no ask text. Only a question you own
+  ends in "?". The inbox records a question it sees in your reply, so a
+  child's ask in your words would be answered twice.
 - Never relay a child's full report. The user asks "more on <domain>" or
   reads the child's session.
 
 Run the helper once for each reply. Before sending, run
 `scripts/reply_check.py reply <file>` on the draft, or pipe it in, and fix
-what it flags. It also checks All domains against the skeleton the helper
-printed. Run `reply_check.py report` on a child's message, and send the
+what it flags. It also checks the domain lines against the skeleton the
+helper printed. Run `reply_check.py report` on a child's message, and send the
 child back to `/coordinator`'s "Under a meta-coordinator" form when it fails.
 After sending, run `scripts/reply_skeleton.py --sent`. The next skeleton
-then shows only what changed after the one you wrote from. When the reply
-covered only some domains, as the one-paragraph form does, name them with
-`--sent --domain <name>`, once for each.
+then says "nothing new." for each domain that did not change after the one
+you wrote from.
 
 ## Compound
 

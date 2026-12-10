@@ -7,8 +7,8 @@ import unittest
 from tests.helpers import COORD_SCRIPTS, Sandbox, make_terminal
 
 NOTES = "# {0}\n\n## Boundary\nOwns.\n\n## Standing yes\n\n## Open\n{1}\n\n## Done\n"
-FILLED_BLOCK = "It finished. Nothing is untested. Detail: .scratch/result.md"
-PLACEHOLDER = "<write this block: result, untested or next, Detail: path>"
+FILLED_BLOCK = "It finished. Nothing is untested."
+PLACEHOLDER = "<write the news: one to three short sentences>"
 
 
 def coordinator(address: str, domain: str, status: str, parent: str | None = None, session: str | None = None) -> dict:
@@ -69,4 +69,4 @@ class ReplyFormatCase(unittest.TestCase):
         self.set_terminals(*terminals)
         shown = self.skeleton()
         self.assertEqual(shown.returncode, 0, shown.stdout + shown.stderr)
-        return shown.stdout.split("### All domains\n")[1].splitlines()
+        return [line.split(": ", 1)[0] for line in shown.stdout.splitlines() if line.startswith("- ")]

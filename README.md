@@ -193,7 +193,7 @@ Each script's `--help` covers it in full.
 | `delegate_cap.py` | allows or refuses a new delegate, and sends a message to one when allowed |
 | `slot_queue.py` | prints which domains hold the global slots and the line of coordinators waiting for one; `--order` sets which domains go first |
 | `reply_skeleton.py` | for a meta-coordinator: prints the skeleton of its reply, with each child domain's state and what changed since the last reply |
-| `reply_check.py` | flags a meta-coordinator reply whose block runs over three sentences, and a child's report up that lacks one of its three lines |
+| `reply_check.py` | flags a meta-coordinator reply whose domain line runs over three sentences, and a child's report up that lacks one of its three lines |
 | `fleet_watch.py` | waits until something in the fleet needs the coordinator |
 | `fleet_status.py` | prints the fleet's state, grouped by who acts next; with `--resume`, also the notes to read again and whether the watcher runs; with `--after-compaction`, only the watcher, the questions and tasks waiting on the user and the live delegates, for a SessionStart hook |
 | `backlog_check.py` | prints the size of a domain's notes and the local paths in them that no longer exist, lists what a trim dropped that it must put back, and cuts Done |
