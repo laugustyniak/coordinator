@@ -37,7 +37,6 @@ command. Exit: 0 done, 1 refused, 2 could not run.
 from __future__ import annotations
 
 import argparse
-import datetime as dt
 import json
 import os
 import shlex
@@ -49,6 +48,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import assignments  # noqa: E402
 import config  # noqa: E402
+from coordinator_ask import ask_coordinators  # noqa: E402
 from coordinator_claim import claim_terminal, coordinator_labels, coordinator_name  # noqa: E402
 import fleet  # noqa: E402
 import inbox_state  # noqa: E402
@@ -65,19 +65,6 @@ POLL_SECONDS = 2
 
 class Refused(Exception):
     pass
-
-
-def ask_text(reason: str) -> str:
-    stamp = dt.datetime.now().astimezone().strftime("%m-%d %H:%M %Z")
-    return (
-        f"From coordinator_restart.py, {stamp}: the user asked for this coordinator to restart. {reason} "
-        "This session will exit and a new one will start in this terminal. Take the restart steps in your coordinator "
-        "skill's restart.md now: close each inbox question the notes already answer, bring your notes' Open section up to "
-        "date in place, with every delegate handle and every open ask as an Ask: sentence with its options, add no "
-        "new section, and commit it when Git tracks it, then stop your "
-        f"fleet watcher, monitors and background tasks. Start nothing new. When that is done, reply with the single "
-        f"line \"{READY}\"."
-    )
 
 
 def replied_ready(address: str) -> bool:
@@ -148,7 +135,7 @@ def exit_session(agent: dict) -> None:
         if terminal is None or not fleet.runs_an_agent(terminal):
             break
     else:
-        screen = subprocess.run(["hc", "read", address], capture_output=True, text=True).stdout.strip()[-800:]
+        screen = fleet.read_screen(address).strip()[-800:]
         raise CheckError(f"the session in terminal {address} did not exit within {SECONDS_TO_WAIT_FOR_EXIT} seconds. "
                          f"Its screen:\n{screen}")
     copies = background_copies_since(asked_at_ms)
@@ -165,7 +152,7 @@ def send_bare_text(address: str, text: str) -> None:
     """
     environment = {key: value for key, value in os.environ.items() if key != "HC_TERMINAL_ID"}
     sent = subprocess.run(["hc", "send", address, text], capture_output=True, text=True, env=environment,
-                          timeout=fleet.COMMAND_TIMEOUT_SECONDS + 60)
+                          timeout=fleet.SEND_TIMEOUT_SECONDS)
     if sent.returncode != 0:
         raise CheckError(f"hc send {address}: {(sent.stderr or sent.stdout).strip()[:300]}")
 
@@ -251,7 +238,7 @@ def report_started(address: str, domain: str, cwd: str | None = None, tab: str |
         agent = agent_in(address)
         if agent and fleet.session_of(agent) and agent["status"]:
             break
-        screen = subprocess.run(["hc", "read", address], capture_output=True, text=True).stdout
+        screen = fleet.read_screen(address)
         if shows_trust_screen(screen):
             raise CheckError(trust_screen_message(address, tab))
         time.sleep(POLL_SECONDS)
@@ -314,14 +301,7 @@ def main() -> int:
             domains = [d for d, a in running.items() if a["address"] != own_address] if args.all else args.domains
             if not domains:
                 parser.error("name a domain, or pass --all")
-            for domain in domains:
-                agent = running.get(domain)
-                if agent is None:
-                    print(f"{domain}: no coordinator running")
-                    continue
-                sent = subprocess.run(["hc", "send", agent["address"], ask_text(args.reason)], capture_output=True, text=True)
-                print(f"{domain}: asked" if sent.returncode == 0
-                      else f"{domain}: not asked: {(sent.stderr or sent.stdout).strip()[:200]}")
+            ask_coordinators(domains, running, args.reason)
             return 0
 
         if args.command != "start":
