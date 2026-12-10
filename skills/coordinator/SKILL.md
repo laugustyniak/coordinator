@@ -158,7 +158,9 @@ recommendation. An ask to delete a shared resource names everything that
 uses it. With the inbox mod installed, record each ask there in the same
 turn. The `ask` text of the inbox item stands alone too, because it is all
 the user sees in the inbox pane and all you have after a compaction. It
-names the PR by number or the thing by its name. A task that sends the user
+names the PR by number or the thing by its name. Without the inbox, or
+when its tools are missing, an ask lives as an `Ask:` in Open and in the
+reply, and a finding goes in the reply and in Later. A task that sends the user
 to a tab gives the tab's label as Herdr shows it, with
 `herdr-app do agent.focus '{"terminal":"<address>"}'` as a step that takes
 them there.

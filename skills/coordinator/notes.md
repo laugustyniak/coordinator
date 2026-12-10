@@ -191,7 +191,8 @@ The loop:
    item to Open with `State: open`.
 2. An item in Open at two or more sightings with `State: open` or
    `reopened` waits for a finding. The coordinator of the
-   `improvements_owner` domain records it in its inbox as a finding:
+   `improvements_owner` domain records it in its inbox as a finding, or without the inbox in its reply and
+   in Later:
    the problem, the evidence, the change and how we will know. With no
    owner set, the session that adds the second sighting records it, and
    a coordinator whose sweep prints the count records the items still

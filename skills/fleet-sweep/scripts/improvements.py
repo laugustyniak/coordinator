@@ -43,7 +43,8 @@ def improvements_line():
         return None
     owner = CONFIG["improvements_owner"]
     recorder = f"The {owner} coordinator" if owner else "The coordinator that reads this line"
+    destination = "an inbox finding" if CONFIG["inbox"] != "off" else "a finding in its reply and in Later"
     return (
         f"improvements: {len(titles)} items in {path} have two or more sightings and no finding recorded: "
-        f"{'; '.join(titles)}. {recorder} records each as an inbox finding."
+        f"{'; '.join(titles)}. {recorder} records each as {destination}."
     )
