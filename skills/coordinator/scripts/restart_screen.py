@@ -29,6 +29,20 @@ DISQUALIFYING_IN_CLAUSE = re.compile(
 DISQUALIFYING_ADJACENT = re.compile(r"\b(?:no|with|line|phrase|string)\s*$", re.IGNORECASE)
 
 
+TRUST_SCREEN_MARKERS = ("is this a project you created or one you trust", "yes, i trust this folder")
+
+
+def shows_trust_screen(screen: str) -> bool:
+    """Claude Code's "trust this folder" screen, which waits for the user before a session starts."""
+    lowered = " ".join(screen.lower().split())
+    return any(marker in lowered for marker in TRUST_SCREEN_MARKERS)
+
+
+def trust_screen_message(address: str, tab: str | None) -> str:
+    return (f"terminal {address} (tab {tab}) waits on Claude Code's trust-folder screen. "
+            "Nothing was typed: the user answers it in that tab, and the session starts after that")
+
+
 def is_rule_line(line: str) -> bool:
     return line.startswith("─" * 10)
 
