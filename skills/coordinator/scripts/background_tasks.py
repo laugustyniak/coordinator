@@ -37,7 +37,7 @@ def only_waiting(terminal: dict) -> bool:
     shells = sum(int(count) for count in re.findall(r"\d+", message))
     running = [task for task, record in (terminal.get("records") or {}).items() if record.get("state") == "working"]
     labels = terminal.get("labels") or {}
-    return len(running) >= shells and all(labels.get(WAITING_LABEL_PREFIX + task) for task in running)
+    return shells > 0 and len(running) >= shells and all(labels.get(WAITING_LABEL_PREFIX + task) for task in running)
 
 
 def is_working(agent: dict) -> bool:
