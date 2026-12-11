@@ -7,11 +7,22 @@
 import { View, div, svg, image } from "gpui-kit";
 import { h_flex } from "gpui-base";
 import { panes, props, run, theme, home, layout, spaces, machines, exec, readTextFile, appHome, shared, setShared, checking } from "herdr";
-import { HOSTS_KEY, knowsOtherMachines, machineTable, machineTag, paneMachine } from "./machine-tag.js";
+import { HOSTS_KEY, knownHost, knowsOtherMachines, machineTable, machineTag, paneMachine } from "./machine-tag.js";
 
-// Machines whose host name this app run has asked for, keyed by machine name ("" for this computer).
-// Module scope is shared by every header, so each machine is asked once per run.
-const asked = new Set();
+const RETRY_MS = 60000;
+
+// Module scope is shared by every header. `table` is the newest read of the person's table.
+// `lookups` maps a machine name ("" for this computer) to when its host name was last asked for and whether it answered.
+let table = {};
+const lookups = new Map();
+
+async function readTable() {
+  try {
+    return machineTable(await readTextFile(`${appHome()}/settings.json`), shared("layout"));
+  } catch {
+    return {};
+  }
+}
 
 async function hostName(machine) {
   const commands = [{ command: "scutil", args: ["--get", "LocalHostName"] }, { command: "hostname", args: ["-s"] }];
@@ -53,35 +64,36 @@ function folder(cwd) {
 }
 
 export default class Pane extends View {
-  init() {
+  init(cx) {
     this.hovered = false;
-    this.table = {};
-    this.tableRead = false;
-  }
-
-  // Reads the person's name and color table once per header, and each machine's host name once per run.
-  load(cx, machine) {
     if (checking()) return;
-    if (!this.tableRead) {
-      this.tableRead = true;
-      cx.spawn(async (cx) => {
-        this.table = machineTable(await readTextFile(`${appHome()}/settings.json`), shared("layout"));
-        cx.notify();
-      });
-    }
-    const key = machine ?? "";
-    if (asked.has(key)) return;
-    asked.add(key);
-    cx.spawn(async () => {
-      const host = await hostName(machine);
-      const hosts = shared(HOSTS_KEY) ?? {};
-      if (host && hosts[key] !== host) setShared(HOSTS_KEY, { ...hosts, [key]: host });
+    cx.spawn(async (cx) => {
+      table = await readTable();
+      cx.notify();
     });
   }
 
+  lookUpHost(cx, machine) {
+    if (checking()) return;
+    const key = machine ?? "";
+    const last = lookups.get(key);
+    const isReachable = machine === null || machines().some((m) => m.name === machine && m.layout === "ready");
+    const isSettled = last !== undefined && (last.found || Date.now() - last.at < RETRY_MS);
+    if (!isReachable || isSettled) return;
+    lookups.set(key, { at: Date.now(), found: false });
+    cx.spawn(async () => {
+      const host = await hostName(machine);
+      if (!host) return;
+      lookups.set(key, { at: Date.now(), found: true });
+      const stored = shared(HOSTS_KEY);
+      const hosts = stored !== null && typeof stored === "object" && !Array.isArray(stored) ? stored : {};
+      if (hosts[key] !== host) setShared(HOSTS_KEY, { ...hosts, [key]: host });
+    }, { owner: null });
+  }
+
   tag(t, machine) {
-    const host = (shared(HOSTS_KEY) ?? {})[machine ?? ""] ?? null;
-    const tag = machineTag(t, { machine, host }, this.table);
+    const host = knownHost(shared(HOSTS_KEY), machine);
+    const tag = machineTag(t, { machine, host }, table);
     return h_flex()
       .flex_none()
       .h(18)
@@ -121,7 +133,7 @@ export default class Pane extends View {
     if (!p) return div();
     const machine = p.terminal ? paneMachine(spaces(), p.tab) : undefined;
     const showsMachine = machine !== undefined && knowsOtherMachines(machines());
-    if (showsMachine) this.load(cx, machine);
+    if (showsMachine) this.lookUpHost(cx, machine);
     const name = p.name || ((p.program?.agent || p.program?.shell) && p.program.name) || p.title || p.program?.name || "shell";
     const pic = icon(p.program, 14, t.dim);
     const st = p.status;

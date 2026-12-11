@@ -9,6 +9,12 @@ export const HOSTS_KEY = "coordinator.machine-hosts";
 // Magenta, cyan and green: yellow and red mean agent status, and blue is the focus line.
 export const FALLBACK_COLORS = ["ansi5", "ansi6", "ansi2"];
 
+const HEX_COLOR = /^#[0-9a-f]{6}$/i;
+const GREY = "#808080";
+
+const ownValue = (object, key) =>
+  object !== null && typeof object === "object" && typeof key === "string" && Object.prototype.hasOwnProperty.call(object, key) ? object[key] : undefined;
+
 const rgb = (hex) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
 const hex = (c) => "#" + c.map((v) => Math.round(v).toString(16).padStart(2, "0")).join("");
 const mix = (a, b, f) => hex(rgb(a).map((v, i) => v + (rgb(b)[i] - v) * f));
@@ -31,6 +37,21 @@ export function machineTable(settingsText, layoutName) {
   return isTable ? machines : {};
 }
 
+// The host name stored for a machine, from the shared value that maps machine names ("" for this computer) to host names.
+export function knownHost(stored, machine) {
+  const host = ownValue(stored, machine ?? "");
+  return typeof host === "string" && host !== "" ? host : null;
+}
+
+// A theme color name or #rrggbb as #rrggbb, or null. Theme colors can carry an alpha byte, which the tag drops.
+function resolveColor(t, key) {
+  if (typeof key !== "string") return null;
+  const name = key.trim();
+  const value = name.startsWith("#") ? name : ownValue(t, name);
+  const hex = typeof value === "string" ? value.slice(0, 7) : "";
+  return HEX_COLOR.test(hex) ? hex : null;
+}
+
 // Tags show once Herdr knows another machine; `machines()` names this computer null.
 export function knowsOtherMachines(machineList) {
   return machineList.some((m) => m.name !== null);
@@ -49,11 +70,12 @@ function fallbackColor(seed) {
 
 // `machine`: the space's machine, null for this computer. `host`: its host name, or null until known.
 export function machineTag(t, { machine, host }, table) {
-  const entry = host ? table[host] : undefined;
-  const namedInTable = typeof entry?.name === "string" && entry.name.trim() !== "";
-  const label = namedInTable ? entry.name.trim() : machine ?? host ?? "This computer";
-  const key = typeof entry?.color === "string" && entry.color !== "" ? entry.color : fallbackColor(host ?? machine ?? "");
-  const color = ((key.startsWith("#") ? key : t[key]) ?? t.accent).slice(0, 7);
+  const entry = ownValue(table, host);
+  const name = ownValue(entry, "name");
+  const namedInTable = typeof name === "string" && name.trim() !== "";
+  const label = namedInTable ? name.trim() : machine ?? host ?? "This computer";
+  const color =
+    resolveColor(t, ownValue(entry, "color")) ?? resolveColor(t, fallbackColor(host ?? machine ?? "")) ?? resolveColor(t, "accent") ?? GREY;
   const text = luminance(color) > 0.3 ? mix(color, "#000000", 0.8) : mix(color, "#ffffff", 0.92);
   return { label, color, text };
 }

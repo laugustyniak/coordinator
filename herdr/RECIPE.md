@@ -129,7 +129,7 @@ Each pane's 30px header is Herdr's own, plus a tag naming the Mac the pane's ter
 - It sits after the program's name. It is 18px tall with 5px corners, filled with the Mac's color, in 11.5px semibold text.
 - It holds a 12px icon, a monitor for this computer or a server for another machine, and the Mac's name, at most 160px wide.
 - The text is the color mixed 80% toward black when the color's relative luminance is above 0.3. Otherwise it is mixed 92% toward white.
-- The name and color come from the person's table, keyed by the Mac's host name. Without an entry, the name is Herdr's machine name, or the host name for this computer, and the color is the theme's `ansi5`, `ansi6` or `ansi2`, picked from the host name.
+- The name and color come from the person's table, keyed by the Mac's host name. Without an entry, the name is Herdr's machine name, or the host name for this computer. Until that host name is known, this computer's tag says "This computer". The color falls back to the theme's `ansi5`, `ansi6` or `ansi2`, picked from the host name. A color that isn't a theme color name or `#rrggbb` falls back the same way.
 
 ## How it behaves
 
@@ -180,8 +180,8 @@ Each pane's 30px header is Herdr's own, plus a tag naming the Mac the pane's ter
 
 ### Pane headers
 
-- The table is `layouts.<layout name>.machines` in Herdr's `settings.json`, such as `"machines": { "Studio-Host": { "name": "Studio", "color": "ansi5" } }`. A color is a theme color name or `#rrggbb`. Each header reads the table when it opens.
-- The header finds each Mac's host name with `scutil --get LocalHostName`, or else `hostname -s`, run on that machine. It asks each machine once per run, and keeps the answers in the shared key `coordinator.machine-hosts`, so a machine that is offline keeps its last name.
+- The table is `layouts.<layout name>.machines` in Herdr's `settings.json`, such as `"machines": { "Studio-Host": { "name": "Studio", "color": "ansi5" } }`. A color is a theme color name or `#rrggbb`. Each new header reads the table again, and every header shows the newest read.
+- The header finds each Mac's host name with `scutil --get LocalHostName`, or else `hostname -s`, run on that machine. It asks a remote machine only while it is ready. A machine that answered isn't asked again that run, and one that didn't is asked again a minute later. The answers stay in the shared key `coordinator.machine-hosts`, so a machine that is offline keeps its last name.
 - Every Mac is tagged, including the one you sit at, so each Mac has one name and color in every window.
 
 ### Spaces
@@ -286,7 +286,7 @@ This layout adds the rest.
 - On Connect, it runs `hc machine rm <name> --json`. Then it runs `hc machine add` with the saved target, and with `--via`, `--name`, `--session` and `--temp` as that machine had them.
 - The spaces mod watches each local repo's git folder with `watchFolder`. That folder is outside the mod's own folder.
 - The pane header runs `scutil --get LocalHostName`, and `hostname -s` if that fails, through `exec` on each machine once per run. It reads Herdr's `settings.json`. It skips both during `herdr-app check`.
-- The four mods load icons from the shipped `workspace-chrome` mod's folder. No mod reads any other file.
+- The four mods load icons from the shipped `workspace-chrome` mod's folder. The pane header also loads `split-right`, `split-down`, `zoom`, `unzoom` and `close` from the shipped `pane` mod's folder. No mod reads any other file.
 - The top row uses `fetch` for one GET of `https://raw.githubusercontent.com/petekp/coordinator/main/herdr/mods/coordinator-topbar/main.js`, a few kilobytes. It reads the number in the line `const LAYOUT_VERSION = <n>;` and compares it with its own.
   - It checks when the window starts, then every hour, and fetches only when the last good check is a day old. A last check dated in the future counts as a day old.
   - A failed check shows nothing: no network, a non-200 answer, or a file without that line. The next hourly tick tries again.
@@ -307,7 +307,7 @@ This layout adds the rest.
 
 ### Art
 
-- The icons are `mods/workspace-chrome/<name>.svg`. The names are `search`, `sidebar`, `pin`, `pin-off`, `clock`, `layers`, `check`, `chevron-down`, `chevron-right`, `branch`, `server`, `monitor` and `plus`.
+- The icons are `mods/workspace-chrome/<name>.svg`. The names are `search`, `sidebar`, `pin`, `pin-off`, `clock`, `layers`, `check`, `chevron-down`, `chevron-right`, `branch`, `server`, `monitor`, `plus` and `spinner`. The pane header's buttons use `mods/pane/<name>.svg`: `split-right`, `split-down`, `zoom`, `unzoom` and `close`.
 - The layout's only art is `layouts/coordinator.png`, a 480×294px picture of the window for Herdr's settings. Copy it with the layout file.
 - Everything else uses theme tokens, apart from the inbox colors.
 
@@ -323,7 +323,7 @@ This layout adds the rest.
 - Renaming the layout means renaming the `layout:coordinator` section in `keys.json` with it.
 - Renaming `coordinator-topbar` means changing the `mod` in its popup's `openOverlay` call too. The URL it fetches keeps the upstream name.
 - The fetched URL names the upstream repo, so a fork's copies compare against upstream, not the fork.
-- All four mods load their icons from `mods/workspace-chrome/`, the shipped mod's folder. They need that mod in place.
+- All four mods load their icons from `mods/workspace-chrome/`, the shipped mod's folder. They need that mod in place. The pane header also needs the shipped `mods/pane/`.
 - The Mac table lives under the layout's name in `settings.json`. Renaming the layout means moving the table with it. Each Mac's Herdr reads its own `settings.json`, so give each the same table.
 - A host name changed in macOS Sharing settings needs a new table entry. The tag shows the old name until the next run.
 - Merging `keys.json` changes the person's keys, so the installing agent must tell them and ask first.
