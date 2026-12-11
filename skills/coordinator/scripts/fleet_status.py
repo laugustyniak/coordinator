@@ -14,7 +14,7 @@ requests the domain's backlog or its second file names anywhere, as
 It also lists the open issues in the repos the notes' Boundary section owns (the
 lines before the one that starts "Adjacent") that the notes do not name, oldest
 first: the oldest 10, then a count. --json lists them all. A repo it cannot
-read, or one with over 100 open issues, gets one line saying so.
+read, or reads only the oldest 100 open issues of, gets one line saying so.
 
 With the inbox mod installed, it also lists the questions and tasks each
 inbox holds, and the open findings each delegate's inbox holds. A
@@ -125,7 +125,7 @@ def collect(args: argparse.Namespace, quick: bool = False) -> dict:
     owned = [] if skip_github else sorted(owned_repos(herd.text(domain), checkout))
     unnamed_issues, issues_not_read = untracked_issues(
         owned, herd.text(domain),
-        lambda slug: json.loads(Path(saved_issues[slug.split("/")[-1]]).read_text())["issues"]
+        lambda slug: (json.loads(Path(saved_issues[slug.split("/")[-1]]).read_text())["issues"], None)
         if slug.split("/")[-1] in saved_issues else fetch_open_issues(slug),
     )
 
