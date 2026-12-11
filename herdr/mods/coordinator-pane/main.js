@@ -64,9 +64,8 @@ function folder(cwd) {
 }
 
 export default class Pane extends View {
-  init(cx) {
+  init(_props, cx) {
     this.hovered = false;
-    if (checking()) return;
     cx.spawn(async (cx) => {
       table = await readTable();
       cx.notify();

@@ -285,7 +285,7 @@ This layout adds the rest.
 - The spaces mod runs `hc machine ls --json` at start and every 15 seconds.
 - On Connect, it runs `hc machine rm <name> --json`. Then it runs `hc machine add` with the saved target, and with `--via`, `--name`, `--session` and `--temp` as that machine had them.
 - The spaces mod watches each local repo's git folder with `watchFolder`. That folder is outside the mod's own folder.
-- The pane header runs `scutil --get LocalHostName`, and `hostname -s` if that fails, through `exec` on each machine once per run. It reads Herdr's `settings.json`. It skips both during `herdr-app check`.
+- The pane header runs `scutil --get LocalHostName`, and `hostname -s` if that fails, through `exec` on each machine. It skips them during `herdr-app check`. It reads Herdr's `settings.json`, also during a check.
 - The four mods load icons from the shipped `workspace-chrome` mod's folder. The pane header also loads `split-right`, `split-down`, `zoom`, `unzoom` and `close` from the shipped `pane` mod's folder. No mod reads any other file.
 - The top row uses `fetch` for one GET of `https://raw.githubusercontent.com/petekp/coordinator/main/herdr/mods/coordinator-topbar/main.js`, a few kilobytes. It reads the number in the line `const LAYOUT_VERSION = <n>;` and compares it with its own.
   - It checks when the window starts, then every hour, and fetches only when the last good check is a day old. A last check dated in the future counts as a day old.
