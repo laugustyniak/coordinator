@@ -70,7 +70,7 @@ test("tabRequestSteps acts only on live fleet terminals with a request, a valid 
   assert.deepEqual(tabRequestSteps({ terminals: ignored, machines, spaces, sent: new Map(), now: 0 }), []);
 });
 
-test("tabRequestSteps names tabs with the ids and space fields the running app shows, on this computer and on the M2", () => {
+test("tabRequestSteps names tabs with the ids and space fields the running app shows, on this computer and on the M2, whatever herdr.space says", () => {
   const space = (id, machine, tab) => ({ id, index: 1, name: "~", named: false, folder: "", machine, branch: null, active: false, status: "idle", tabs: [tab] });
   const tab = (id, name, named) => ({ id, index: 1, name, named, active: false, status: "idle", panes: 1, zoomed: false, settled: false, settled_at: null, changed_at: null });
   const spaces = [
@@ -83,8 +83,11 @@ test("tabRequestSteps names tabs with the ids and space fields the running app s
     terminal("m2/t2k", "sprcd9715612", "tbrcd9715612", "c283382790da:route check d9715612"),
   ];
   const machines = [{ name: null, layout: "ready" }, { name: "m2", layout: "ready" }];
-  assert.deepEqual(tabRequestSteps({ terminals, machines, spaces, sent: new Map(), now: 0 }), [
+  const expected = [
     { step: "answer", terminal: "t26q", label: "coordinator.tab-named=final1" },
     { step: "rename", tab: "m2/tbrcd9715612", name: "route check d9715612" },
-  ]);
+  ];
+  const withoutSpace = terminals.map((t) => ({ ...t, labels: { ...t.labels, "herdr.space": undefined } }));
+  assert.deepEqual(tabRequestSteps({ terminals, machines, spaces, sent: new Map(), now: 0 }), expected);
+  assert.deepEqual(tabRequestSteps({ terminals: withoutSpace, machines, spaces, sent: new Map(), now: 0 }), expected);
 });
