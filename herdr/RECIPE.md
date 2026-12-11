@@ -347,7 +347,7 @@ This layout adds the rest.
 
 - `herdr-app check` passes on each of `mods/coordinator-agents`, `mods/coordinator-spaces`, `mods/coordinator-topbar` and `mods/coordinator-pane`.
 - With a second machine added, each terminal pane's header shows a tag for its Mac. With a table entry for a Mac's host name, its tag shows that entry's name and color.
-- With `LATEST_URL` serving a file holding `const LAYOUT_VERSION = 5;`, and `LATEST_KEY` set to an unused key like `coordinator.latest.test`, that key gets version 5, the dot shows, and Copy puts the update line on the clipboard. Serve with `python3 -m http.server`, and restore both constants afterward.
+- With `LATEST_URL` serving a file holding `const LAYOUT_VERSION = 6;`, and `LATEST_KEY` set to an unused key like `coordinator.latest.test`, that key gets version 6, the dot shows, and Copy puts the update line on the clipboard. Serve with `python3 -m http.server`, and restore both constants afterward.
 - `layout.switch {name: "coordinator"}` shows the layout, and `herdr-app status` lists no errors.
 - While the installed copy is current, the top row shows only the search and sidebar toggle buttons.
 - Right-clicking an agent and choosing Pin to the top moves it under Pinned. `hc get <terminal>` shows `herdr.pinned` in its labels.
