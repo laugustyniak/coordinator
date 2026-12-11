@@ -5,7 +5,7 @@ from __future__ import annotations
 import json
 from pathlib import Path
 from assignments import validate_safe_id
-from claude_transcripts import SESSION_FILES
+from claude_transcripts import SESSION_DIRS
 from config import CONFIG
 
 ENDED_DIR = Path(CONFIG["state_dir"]).expanduser() / "ended"
@@ -13,10 +13,12 @@ ENDED_DIR = Path(CONFIG["state_dir"]).expanduser() / "ended"
 
 def session_of_process(pid: int | None) -> str:
     """The Claude Code session a process runs now, from the file Claude Code keeps for it."""
-    try:
-        return json.loads((SESSION_FILES / f"{pid}.json").read_text()).get("sessionId") or ""
-    except (OSError, json.JSONDecodeError):
-        return ""
+    for sessions in SESSION_DIRS:
+        try:
+            return json.loads((sessions / f"{pid}.json").read_text()).get("sessionId") or ""
+        except (OSError, json.JSONDecodeError):
+            continue
+    return ""
 
 
 def session_of(agent: dict) -> str:

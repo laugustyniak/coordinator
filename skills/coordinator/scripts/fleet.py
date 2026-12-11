@@ -40,7 +40,7 @@ from background_tasks import only_waiting, still_running
 from check_error import CheckError
 from claude_transcripts import (
     HOME,
-    SESSION_FILES,
+    SESSION_DIRS,
     TRANSCRIPT_TAIL_BYTES,
     claude_code_version,
     claude_transcript,
