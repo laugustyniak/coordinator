@@ -39,7 +39,7 @@ test("tabRequestSteps retries a rename that never landed, at most three times, a
   assert.equal(tabRequestRetryDue(sent, 200000), false);
 });
 
-test("tabRequestSteps waits for a remote machine's layout and names the tab its herdr.space and herdr.tab labels give on that machine", () => {
+test("tabRequestSteps waits for a remote machine's layout and names the tab its herdr.tab label gives on that machine", () => {
   const terminals = [{ address: "m2/t8", state: "live", labels: { "fleet.domain": "web", "herdr.space": "sp9", "herdr.tab": "tb9", "coordinator.tab-request": "r2:Web App" } }];
   const spaces = [{ id: "sp9", machine: null, tabs: [{ id: "tb9", name: "Taxes", named: true }] }, { id: "m2/sp9", machine: "m2", tabs: [{ id: "m2/tb9", name: "1", named: false }] }];
   const at = (layout) => tabRequestSteps({ terminals, machines: [{ name: null, layout: "ready" }, { name: "m2", layout }], spaces, sent: new Map(), now: 0 });
@@ -52,7 +52,6 @@ test("tabRequestSteps acts only on live fleet terminals with a request, a valid 
   const request = { "fleet.domain": "web", "herdr.space": "sp1", "herdr.tab": "tb1", "coordinator.tab-request": "r1:Web" };
   const spaces = [
     { id: "sp1", machine: null, tabs: [{ id: "tb1", name: "1", named: false }, { id: "tb2", name: "2", named: false }] },
-    { id: "sp2", machine: null, tabs: [] },
     { id: "m2/sp1", machine: "m2", tabs: [{ id: "m2/tb1", name: "1", named: false }] },
     { id: "m3/sp1", machine: "m3", tabs: [{ id: "m3/tb1", name: "1", named: false }] },
   ];
@@ -64,11 +63,28 @@ test("tabRequestSteps acts only on live fleet terminals with a request, a valid 
     { address: "t4", state: "live", labels: { ...request, "herdr.tab": "tb-gone" } },
     { address: "t5", state: "live", labels: { ...request, "herdr.tab": undefined } },
     { address: "t6", state: "live", labels: { ...request, "herdr.space": "m2/sp1", "herdr.tab": "m2/tb1" } },
-    { address: "t8", state: "live", labels: { ...request, "herdr.space": undefined } },
-    { address: "t9", state: "live", labels: { ...request, "herdr.space": "sp2" } },
     { address: "t7", state: "live", labels: { "coordinator.tab-request": "r1:Web" } },
     { address: "m2/t8", state: "live", labels: { ...request, "herdr.tab": "tb2" } },
     { address: "m2/t9", state: "live", labels: { ...request, "herdr.space": "m3/sp1", "herdr.tab": "m3/tb1" } },
   ];
   assert.deepEqual(tabRequestSteps({ terminals: ignored, machines, spaces, sent: new Map(), now: 0 }), []);
+});
+
+test("tabRequestSteps names tabs with the ids and space fields the running app shows, on this computer and on the M2", () => {
+  const space = (id, machine, tab) => ({ id, index: 1, name: "~", named: false, folder: "", machine, branch: null, active: false, status: "idle", tabs: [tab] });
+  const tab = (id, name, named) => ({ id, index: 1, name, named, active: false, status: "idle", panes: 1, zoomed: false, settled: false, settled_at: null, changed_at: null });
+  const spaces = [
+    space("sp258f6ee5f7fcd54fe0af04dcca15fd09", null, tab("tb6fdd10b32b6e482ba79c6f65509f16f4", "Web App", true)),
+    space("m2/sprcd9715612", "m2", tab("m2/tbrcd9715612", "1", false)),
+  ];
+  const terminal = (address, space, tab, request) => ({ address, state: "live", labels: { "fleet.domain": "herdr-setup", "herdr.space": space, "herdr.tab": tab, "coordinator.tab-request": request } });
+  const terminals = [
+    terminal("t26q", "sp258f6ee5f7fcd54fe0af04dcca15fd09", "tb6fdd10b32b6e482ba79c6f65509f16f4", "final1:Web App"),
+    terminal("m2/t2k", "sprcd9715612", "tbrcd9715612", "c283382790da:route check d9715612"),
+  ];
+  const machines = [{ name: null, layout: "ready" }, { name: "m2", layout: "ready" }];
+  assert.deepEqual(tabRequestSteps({ terminals, machines, spaces, sent: new Map(), now: 0 }), [
+    { step: "answer", terminal: "t26q", label: "coordinator.tab-named=final1" },
+    { step: "rename", tab: "m2/tbrcd9715612", name: "route check d9715612" },
+  ]);
 });
