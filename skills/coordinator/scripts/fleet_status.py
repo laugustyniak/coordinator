@@ -11,6 +11,11 @@ session ends: the delegates `hc ls` lists, and the open pull
 requests the domain's backlog or its second file names anywhere, as
 #<number> or pull/<number>.
 
+It also lists the open issues in the repos the notes' Boundary section owns (the
+lines before the one that starts "Adjacent") that the notes do not name, oldest
+first: the oldest 10, then a count. --json lists them all. A repo it cannot
+read, or one with over 100 open issues, gets one line saying so.
+
 With the inbox mod installed, it also lists the questions and tasks each
 inbox holds, and the open findings each delegate's inbox holds. A
 delegate's findings reach the user only when you record them in your own
@@ -76,12 +81,14 @@ from fleet import CheckError, parse_time, repo_of  # noqa: E402
 from notes_asks import notes_asks  # noqa: E402
 from pr_waits import waits_on  # noqa: E402
 from resume import after_compaction_text, resume_text  # noqa: E402
+from status_issues import fetch_open_issues, untracked_issues  # noqa: E402
 from status_prs import fetch_pull_requests  # noqa: E402
 from status_table import DEFAULT_BRANCHES, render  # noqa: E402
+from watch_issues import owned_repos  # noqa: E402
 
 def collect(args: argparse.Namespace, quick: bool = False) -> dict:
     """The fleet's state. quick leaves out what needs GitHub, Git checkouts or transcripts:
-    pull requests, repo lookups and last-response times."""
+    pull requests, open issues, repo lookups and last-response times."""
     now = parse_time(args.at) if args.at else dt.datetime.now(dt.timezone.utc)
     herd, not_shown = fleet.fleet_to_print(args.terminals)
     agents, backlogs = herd.agents, herd.backlogs
@@ -113,6 +120,14 @@ def collect(args: argparse.Namespace, quick: bool = False) -> dict:
             pull_requests[slug] = json.loads(Path(saved_prs[name]).read_text())["prs"]
         else:
             pull_requests[slug] = fetch_pull_requests(slug, now)
+
+    saved_issues = dict(item.split("=", 1) for item in args.issues)
+    owned = [] if skip_github else sorted(owned_repos(herd.text(domain), checkout))
+    unnamed_issues, issues_not_read = untracked_issues(
+        owned, herd.text(domain),
+        lambda slug: json.loads(Path(saved_issues[slug.split("/")[-1]]).read_text())["issues"]
+        if slug.split("/")[-1] in saved_issues else fetch_open_issues(slug),
+    )
 
     inbox_enabled = bool(args.inbox_store) or effective["inbox"] != "off"
     inbox_file = inbox_state.store_to_read(args.inbox_store, inbox_enabled)
@@ -225,7 +240,8 @@ def collect(args: argparse.Namespace, quick: bool = False) -> dict:
     }
     slots = None if quick or not_shown else slot_queue.status_line(herd, domain)
     return dict(now=now, domain=domain, coordinator=coordinator, delegates=delegates, asks=asks, findings=findings, slots=slots,
-                backlog_only=backlog_only, unnamed=unnamed, repos=sorted(pull_requests), open_branches=open_branches,
+                backlog_only=backlog_only, unnamed=unnamed, untracked_issues=unnamed_issues,
+                untracked_issues_failed=issues_not_read, repos=sorted(pull_requests), open_branches=open_branches,
                 not_shown=not_shown)
 
 
@@ -246,6 +262,8 @@ def as_json(state: dict) -> str:
         findings=state["findings"],
         backlog_only=[dict(item, pr=slim(item["pr"], item["repo"])) for item in state["backlog_only"]],
         unnamed=[dict(repo=item["repo"], number=item["pr"]["number"]) for item in state["unnamed"]],
+        untracked_issues=state["untracked_issues"],
+        untracked_issues_failed=state["untracked_issues_failed"],
     ), indent=1, default=str)
 
 
@@ -256,6 +274,8 @@ def main() -> int:
     parser.add_argument("--terminals", metavar="FILE", help="read a saved JSON list of `hc get` output")
     parser.add_argument("--prs", metavar="REPO=FILE", action="append", default=[],
                         help='read saved pull requests for the repo of that name: {"prs": [...]}')
+    parser.add_argument("--issues", metavar="REPO=FILE", action="append", default=[],
+                        help='read saved open issues for the repo of that name: {"issues": [{number, title, url, createdAt}]}')
     parser.add_argument("--inbox-store", metavar="FILE", help="read a saved copy of the inbox mod's state")
     parser.add_argument("--resume", action="store_true",
                         help="first print the notes a coordinator reads after compaction or a restart")

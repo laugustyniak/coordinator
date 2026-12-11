@@ -46,8 +46,9 @@ leaves out.
    `Adjacent`, because the watcher reads new issues and pull requests
    only from the repos listed before that line.
 2. Run `scripts/fleet_status.py --resume <domain>` and read all it prints: the notes
-   file, the first line of each Later item, the fleet's status, and whether
-   your watcher runs. Follow each `WARNING` and `OVER` line it prints
+   file, the first line of each Later item, the fleet's status, the open issues
+   in your owned repos that the notes do not name, and whether your watcher
+   runs. Follow each `WARNING` and `OVER` line it prints
    first. Done when you have read every open item.
 3. Claim your terminal as this domain's coordinator with
    `scripts/coordinator_restart.py claim <domain>` (pass `--name <label>` to
