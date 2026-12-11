@@ -26,12 +26,12 @@ export function parseTabRequest(value) {
 // as the request label stays. A step is taken again only after RETRY_MS without its effect, at
 // most MAX_TRIES times. Once a request is answered it is never renamed again, so a rename by hand
 // stays, and a lost or overwritten answer is sent again.
-// The tab comes from the panes this app shows, never from the terminal's own labels, which
-// anything on the terminal's machine can set.
-export function tabRequestSteps({ terminals, panes, machines, spaces, sent, now }) {
+// The tab is the one the terminal's `herdr.tab` label places it in, as Herdr shows terminals.
+// That label uses ids local to the terminal's machine, so a remote terminal's id gets its machine's
+// prefix, and the tab must be in a space on that same machine.
+export function tabRequestSteps({ terminals, machines, spaces, sent, now }) {
   const ready = new Set(machines.filter((m) => m.layout === "ready").map((m) => m.name ?? ""));
-  const tabOf = new Map(panes.filter((p) => p.terminal).map((p) => [p.terminal, p.tab]));
-  const tabs = new Map(spaces.flatMap((s) => s.tabs).map((tab) => [tab.id, tab]));
+  const tabs = new Map(spaces.flatMap((s) => s.tabs.map((tab) => [tab.id, { ...tab, machine: s.machine ?? "" }])));
   const open = new Set();
   const steps = [];
   for (const t of terminals) {
@@ -47,11 +47,13 @@ export function tabRequestSteps({ terminals, panes, machines, spaces, sent, now 
     }
     const machine = machineOf(t.address);
     if (!ready.has(machine)) continue;
-    const tab = tabs.get(tabOf.get(t.address));
+    const tabId = labels["herdr.tab"];
+    const found = typeof tabId === "string" && tabs.get(machine ? `${machine}/${tabId}` : tabId);
+    const tab = found && found.machine === machine ? found : null;
     const answered = last && last.step !== "rename";
-    const named = tab && machineOf(tab.id) === machine && tab.named && tab.name === request.name;
+    const named = tab && tab.named && tab.name === request.name;
     const step = answered || named ? "answer" : "rename";
-    if (step === "rename" && (!tab || machineOf(tab.id) !== machine)) continue;
+    if (step === "rename" && !tab) continue;
     const tries = last?.step === step ? last.tries : 0;
     if (tries && (now - last.at < RETRY_MS || tries >= MAX_TRIES)) continue;
     sent.set(key, { step, at: now, tries: tries + 1 });

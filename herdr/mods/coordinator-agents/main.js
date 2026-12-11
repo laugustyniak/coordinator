@@ -152,7 +152,7 @@ export default class Agents extends View {
 
   // Only this copy, the sidebar list, acts on tab requests: the jumper and the menus are overlays.
   applyTabRequests(all) {
-    const steps = tabRequestSteps({ terminals: all, panes: panes(), machines: machines(), spaces: spaces(), sent: this.sentTabRequestSteps, now: Date.now() });
+    const steps = tabRequestSteps({ terminals: all, machines: machines(), spaces: spaces(), sent: this.sentTabRequestSteps, now: Date.now() });
     for (const s of steps) {
       if (s.step === "rename") run("tab.rename", { id: s.tab, name: s.name });
       else hc(["label", s.terminal, s.label]);
