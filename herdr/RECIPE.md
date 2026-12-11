@@ -18,11 +18,11 @@ The top row checks GitHub daily for layout updates. Tell the person what the mod
 
 ## What you see
 
-The window is Herdr's `main` layout with three of its sidebar mods replaced. Left to right, it holds the sidebar and the work column.
+The window is Herdr's `main` layout with three of its sidebar mods and its pane header replaced. Left to right, it holds the sidebar and the work column.
 
 - The sidebar is 268px wide on the `chrome` background. Top to bottom it holds a 46px top row, the Spaces list, the Agents list and a 69px footer.
 - The footer is Herdr's own, with Settings and Add machine.
-- The work column is unchanged from `main`. It has a 42px tab bar, the shown tab, a hidden 368px Files and Changes panel, and a 28px status bar.
+- The work column is `main`'s, apart from the pane header. It has a 42px tab bar, the shown tab, a hidden 368px Files and Changes panel, and a 28px status bar.
 
 ### Top row
 
@@ -121,6 +121,16 @@ Cmd-K opens a popup near the top of the window. It is 560px wide and at most 80%
 
 The 42px tab bar is hidden while the shown tab holds a pinned agent. It shows on any other tab.
 
+### Pane headers
+
+Each pane's 30px header is Herdr's own, plus a tag naming the Mac the pane's terminal runs on.
+
+- The tag shows once Herdr knows another machine. A mod pane, such as the inbox panel, has none.
+- It sits after the program's name. It is 18px tall with 5px corners, filled with the Mac's color, in 11.5px semibold text.
+- It holds a 12px icon, a monitor for this computer or a server for another machine, and the Mac's name, at most 160px wide.
+- The text is the color mixed 80% toward black when the color's relative luminance is above 0.3. Otherwise it is mixed 92% toward white.
+- The name and color come from the person's table, keyed by the Mac's host name. Without an entry, the name is Herdr's machine name, or the host name for this computer, and the color is the theme's `ansi5`, `ansi6` or `ansi2`, picked from the host name.
+
 ## How it behaves
 
 ### Agents
@@ -168,6 +178,12 @@ The 42px tab bar is hidden while the shown tab holds a pinned agent. It shows on
 - Pinning or unpinning the agent on screen hides or shows it at once.
 
 
+### Pane headers
+
+- The table is `layouts.<layout name>.machines` in Herdr's `settings.json`, such as `"machines": { "Studio-Host": { "name": "Studio", "color": "ansi5" } }`. A color is a theme color name or `#rrggbb`. Each header reads the table when it opens.
+- The header finds each Mac's host name with `scutil --get LocalHostName`, or else `hostname -s`, run on that machine. It asks each machine once per run, and keeps the answers in the shared key `coordinator.machine-hosts`, so a machine that is offline keeps its last name.
+- Every Mac is tagged, including the one you sit at, so each Mac has one name and color in every window.
+
 ### Spaces
 
 - Clicking a space shows it. Dragging a space onto another on the same machine moves it there, with a 2px `accent` line marking the spot.
@@ -193,15 +209,16 @@ The 42px tab bar is hidden while the shown tab holds a pinned agent. It shows on
 
 ## Built from
 
-The layout and its three mods are clones. The spaces mod records `cloned_from` version 0.1.16, and the others 0.1.15.
+The layout and its four mods are clones. The pane header mod records `cloned_from` version 0.1.21, the spaces mod 0.1.16, and the others 0.1.15.
 
 ### The layout
 
-`layouts/coordinator.json` is a `layout.clone` of `main`. It differs from `main` in three blocks.
+`layouts/coordinator.json` is a `layout.clone` of `main`. It differs from `main` in four blocks.
 
 - The `brand` block is 46px and shows `coordinator-topbar` in place of `workspace-chrome`.
 - The `spaces` block shows `coordinator-spaces`. Its `min` is 31, down from 90, so it can fold to its header.
 - The `agents` block shows `coordinator-agents` with `"props": { "tabBarBlock": "tabs" }`.
+- The `main` block's pane header shows `coordinator-pane` in place of `pane`.
 
 The root also sets `"preview": "layouts/coordinator.png"`, the picture Herdr's settings show for the layout. The rest of the tree is `main`'s.
 
@@ -211,7 +228,7 @@ The root also sets `"preview": "layouts/coordinator.png"`, the picture Herdr's s
 - `sidebar-footer` is 69px. It shows `workspace-chrome` with `props: { "footer": true }`.
 - `work` is a column. It holds the 42px `tabs` block with `mod: "tabs"`, then `work-body`, then the 28px `status` block with `workspace-status`.
 - `work-body` is a row with `padding` 8 and `gap` 8. It holds `main` and a hidden 368px `panel` column.
-- `main` shows the active tab, with pane radius 10, gap 8 and a 30px `pane` header.
+- `main` shows the active tab, with pane radius 10, gap 8 and a 30px header.
 - `panel` holds a stack of the `files` and `changes` blocks.
 
 ### The mods
@@ -223,6 +240,7 @@ The root also sets `"preview": "layouts/coordinator.png"`, the picture Herdr's s
   - `mod.json` sets `"place": "none"` and `"title": "Agents"`. It also sets the overlay that `mod.open` uses, `{ "kind": "popup", "at": "top", "offset": 40, "width": 560, "height": 0.8 }`.
 - `mods/coordinator-spaces/` is a clone of the shipped `spaces` mod. Its `tile.js` is its own copy of the tile, without the `icon` argument.
 - `mods/coordinator-topbar/` is a clone of the shipped `workspace-chrome` mod. Its `main.js` draws only the top row.
+- `mods/coordinator-pane/` is a clone of the shipped `pane` mod. Its `machine-tag.js` reads the table and picks each tag's name and colors.
 - `keys.json` binds `"cmd-k": "mod.open:coordinator-agents"` in a `"layout:coordinator"` section.
 
 The agents mod picks its role from `props()`.
@@ -246,6 +264,7 @@ This layout adds the rest.
 - In `agents`, it also adds the tiles and colors, the inbox counts, the jumper and the tab-bar hiding.
 - In `spaces`, it adds the theme-colored gradient tile and folding the section.
 - In the top row, it removes Herdr's logo and name.
+- In pane headers, it adds the Mac tag.
 
 ### Herdr functions and commands
 
@@ -254,6 +273,7 @@ This layout adds the rest.
 - The spaces mod calls `spaces`, `machines`, `panes`, `run`, `openOverlay`, `exec`, `hc`, `theme`, `shared`, `setShared`, `watchFolder`, `window` and `layout`.
 - The spaces mod runs `space.select`, `space.move`, `space.new`, `layout.resize` and `app.settings`. It opens the shipped `menu` mod for a space.
 - The top row calls `theme`, `run`, `window`, `shared`, `setShared`, `layout`, `checking`, `props`, `openOverlay` and `closeOverlay`. It runs `mod.open {name: "picker"}` and `layout.resize`. It opens its own popup with `openOverlay({ mod: "coordinator-topbar", ... })`.
+- The pane header calls `panes`, `props`, `run`, `theme`, `home`, `layout`, `spaces`, `machines`, `exec`, `readTextFile`, `appHome`, `shared`, `setShared` and `checking`. It runs `pane.focus`, `pane.split`, `pane.zoom` and `pane.close`.
 
 ### Programs and files
 
@@ -265,7 +285,8 @@ This layout adds the rest.
 - The spaces mod runs `hc machine ls --json` at start and every 15 seconds.
 - On Connect, it runs `hc machine rm <name> --json`. Then it runs `hc machine add` with the saved target, and with `--via`, `--name`, `--session` and `--temp` as that machine had them.
 - The spaces mod watches each local repo's git folder with `watchFolder`. That folder is outside the mod's own folder.
-- The three mods load icons from the shipped `workspace-chrome` mod's folder. No mod reads any other file.
+- The pane header runs `scutil --get LocalHostName`, and `hostname -s` if that fails, through `exec` on each machine once per run. It reads Herdr's `settings.json`. It skips both during `herdr-app check`.
+- The four mods load icons from the shipped `workspace-chrome` mod's folder. No mod reads any other file.
 - The top row uses `fetch` for one GET of `https://raw.githubusercontent.com/petekp/coordinator/main/herdr/mods/coordinator-topbar/main.js`, a few kilobytes. It reads the number in the line `const LAYOUT_VERSION = <n>;` and compares it with its own.
   - It checks when the window starts, then every hour, and fetches only when the last good check is a day old. A last check dated in the future counts as a day old.
   - A failed check shows nothing: no network, a non-200 answer, or a file without that line. The next hourly tick tries again.
@@ -279,7 +300,7 @@ This layout adds the rest.
 - `coordinator.tab-request=<id>:<name>` asks the agents mod to name a tab. `tab-requests.js` has the rules.
 - `inbox.stop`, `inbox.needs-you`, `inbox.findings` and `inbox.prs` are written by the inbox plugin. The mod only reads them.
 - The shared keys `agents.sort`, `space.colors`, `sidebar.width` and `sidebar.collapsed` are the same ones Herdr's shipped mods use.
-- The shared keys `agents.pinned.order`, `spaces.folded`, `spaces.weight` and `coordinator.latest` are new. `agents.pinned.order` lists pinned addresses in the dragged order. `coordinator.latest` holds the newest version found on GitHub and when it was found, as `{ checkedAt, version }`.
+- The shared keys `agents.pinned.order`, `spaces.folded`, `spaces.weight`, `coordinator.latest` and `coordinator.machine-hosts` are new. `coordinator.machine-hosts` maps each machine name, `""` for this computer, to its host name. `agents.pinned.order` lists pinned addresses in the dragged order. `coordinator.latest` holds the newest version found on GitHub and when it was found, as `{ checkedAt, version }`.
 - The agents mod keeps `nested.open` in `localStorage`: the addresses of opened nested agents still live.
 - The agents mod keeps `changed` in `localStorage`. It holds each agent's last state and when it changed. It also keeps `pins`, the addresses of pins made before pins lived on the terminal, until each is moved to its terminal.
 - The spaces mod keeps `machines.folded` and `machines.reconnecting` in `localStorage`.
@@ -302,7 +323,9 @@ This layout adds the rest.
 - Renaming the layout means renaming the `layout:coordinator` section in `keys.json` with it.
 - Renaming `coordinator-topbar` means changing the `mod` in its popup's `openOverlay` call too. The URL it fetches keeps the upstream name.
 - The fetched URL names the upstream repo, so a fork's copies compare against upstream, not the fork.
-- All three mods load their icons from `mods/workspace-chrome/`, the shipped mod's folder. They need that mod in place.
+- All four mods load their icons from `mods/workspace-chrome/`, the shipped mod's folder. They need that mod in place.
+- The Mac table lives under the layout's name in `settings.json`. Renaming the layout means moving the table with it. Each Mac's Herdr reads its own `settings.json`, so give each the same table.
+- A host name changed in macOS Sharing settings needs a new table entry. The tag shows the old name until the next run.
 - Merging `keys.json` changes the person's keys, so the installing agent must tell them and ask first.
   - An edited `keys.json` counts as the person's own, so Herdr's new default shortcuts stop arriving on upgrade.
   - The `layout:` section overrides a Cmd-K the person bound in `global`.
@@ -322,7 +345,8 @@ This layout adds the rest.
 
 ## Done when
 
-- `herdr-app check` passes on each of `mods/coordinator-agents`, `mods/coordinator-spaces` and `mods/coordinator-topbar`.
+- `herdr-app check` passes on each of `mods/coordinator-agents`, `mods/coordinator-spaces`, `mods/coordinator-topbar` and `mods/coordinator-pane`.
+- With a second machine added, each terminal pane's header shows a tag for its Mac. With a table entry for a Mac's host name, its tag shows that entry's name and color.
 - With `LATEST_URL` serving a file holding `const LAYOUT_VERSION = 5;`, and `LATEST_KEY` set to an unused key like `coordinator.latest.test`, that key gets version 5, the dot shows, and Copy puts the update line on the clipboard. Serve with `python3 -m http.server`, and restore both constants afterward.
 - `layout.switch {name: "coordinator"}` shows the layout, and `herdr-app status` lists no errors.
 - While the installed copy is current, the top row shows only the search and sidebar toggle buttons.
