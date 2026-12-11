@@ -9,6 +9,7 @@ from __future__ import annotations
 import datetime as dt
 
 import inbox_state
+import status_issues
 from fleet import age, parse_time
 from pr_waits import waits_on
 
@@ -118,4 +119,5 @@ def render(state: dict) -> str:
         for repo, numbers in by_repo.items():
             out += ["", f"Open pull requests in {repo} that no notes name ({len(numbers)}): "
                     + " ".join(f"#{n}" for n in sorted(numbers))]
+    out += status_issues.lines(state, now)
     return "\n".join(out)
