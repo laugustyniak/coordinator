@@ -9,7 +9,11 @@ import os
 from pathlib import Path
 
 HOME = Path.home()
-SESSION_FILES = HOME / ".claude" / "sessions"
+# A second account (CLAUDE_CONFIG_DIR) keeps its sessions and transcripts there; ids are unique, so read both.
+CLAUDE_DIRS = list(dict.fromkeys(
+    Path(d).expanduser() for d in (os.environ.get("CLAUDE_CONFIG_DIR"), HOME / ".claude") if d
+))
+SESSION_DIRS = [d / "sessions" for d in CLAUDE_DIRS]
 TRANSCRIPT_TAIL_BYTES = (2_000_000, 12_000_000)
 
 
@@ -18,7 +22,7 @@ def parse_time(stamp: str | None) -> dt.datetime | None:
 
 
 def claude_code_version(session_id: str) -> str:
-    for path in SESSION_FILES.glob("*.json"):
+    for path in (p for d in SESSION_DIRS for p in d.glob("*.json")):
         try:
             saved = json.loads(path.read_text())
         except (OSError, json.JSONDecodeError):
@@ -29,7 +33,7 @@ def claude_code_version(session_id: str) -> str:
 
 
 def claude_transcript(session_id: str) -> str | None:
-    paths = glob.glob(str(HOME / f".claude/projects/*/{session_id}.jsonl")) if session_id else []
+    paths = [p for d in CLAUDE_DIRS for p in glob.glob(str(d / f"projects/*/{session_id}.jsonl"))] if session_id else []
     return max(paths, key=os.path.getmtime) if paths else None
 
 
